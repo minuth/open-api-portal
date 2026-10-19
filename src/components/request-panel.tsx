@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { EndpointOperation, OpenApiDocument, ParameterItem, SchemaObject, ServerItem } from '../types/openapi'
 import { JoseSecurityExtension, JoseValueType, JoseTypedValueDescriptor } from '../types/jose'
 import { MethodBadge } from './method-badge'
-import { IconPlay, IconLock, IconRefresh, IconClose, IconShield, IconKey, IconCheck } from './icons'
+import { IconPlay, IconLock, IconRefresh, IconClose, IconShield, IconKey, IconCheck, IconUpload, IconFile } from './icons'
 import {
   describeSignatureAlgorithm,
   describeEncryptionAlgorithm,
@@ -911,7 +911,9 @@ export const RequestPanel = ({ spec, endpoint }: RequestPanelProps) => {
     jwtClaims: null,
     showJwtDetails: false,
     hasGlobalAuth: false,
-    showCustomInputs: false
+    showCustomInputs: false,
+    executionMode: 'auto',
+    isSending: false
   }
 
   return (
@@ -1063,10 +1065,48 @@ export const RequestPanel = ({ spec, endpoint }: RequestPanelProps) => {
             const lines = [];
             for (const f of this.bodyFields) {
               if (!f.enabled || !f.key || !f.key.trim()) continue;
-              lines.push(f.key.trim() + '=' + (f.value !== undefined ? f.value : ''));
+              if (f.type === 'file') {
+                lines.push(f.key.trim() + '=@' + (f.fileName || f.value || 'file'));
+              } else {
+                lines.push(f.key.trim() + '=' + (f.value !== undefined ? f.value : ''));
+              }
             }
             this.body = lines.join('\\n');
           }
+        },
+
+        formatFileSize(bytes) {
+          if (!bytes || isNaN(bytes)) return '';
+          if (bytes < 1024) return bytes + ' B';
+          if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+          return (bytes / 1048576).toFixed(1) + ' MB';
+        },
+
+        handleFileInput(e, f) {
+          const files = e.target.files;
+          if (files && files.length > 0) {
+            const file = files[0];
+            f.fileName = file.name;
+            f.fileSize = file.size;
+            f.file = file;
+            f.value = file.name;
+          } else {
+            f.fileName = '';
+            f.fileSize = 0;
+            f.file = null;
+            f.value = '';
+          }
+          this.syncBodyFromFields();
+        },
+
+        clearFileInput(f, idx) {
+          f.fileName = '';
+          f.fileSize = 0;
+          f.file = null;
+          f.value = '';
+          const inp = document.getElementById('body_file_input_' + idx);
+          if (inp) inp.value = '';
+          this.syncBodyFromFields();
         },
 
         syncFieldsFromBody() {
@@ -1159,6 +1199,214 @@ export const RequestPanel = ({ spec, endpoint }: RequestPanelProps) => {
           } else {
             this.syncBodyFromFields();
           }
+        },
+
+        isTargetLocalhost() {
+          const u = (this.baseUrl || '').trim().toLowerCase();
+          return u.includes('://localhost') || u.includes('://127.0.0.1') || u.startsWith('localhost') || u.startsWith('127.0.0.1');
+        },
+
+        isPortalRemote() {
+          const h = (window.location.hostname || '').toLowerCase();
+          return h !== 'localhost' && h !== '127.0.0.1';
+        },
+
+        getEffectiveMode() {
+          if (this.executionMode === 'proxy') return 'proxy';
+          if (this.executionMode === 'browser') return 'browser';
+          return (this.isTargetLocalhost() && this.isPortalRemote()) ? 'browser' : 'proxy';
+        },
+
+        toggleExecutionMode() {
+          if (this.executionMode === 'auto') {
+            this.executionMode = this.getEffectiveMode() === 'browser' ? 'proxy' : 'browser';
+          } else if (this.executionMode === 'browser') {
+            this.executionMode = 'proxy';
+          } else {
+            this.executionMode = 'auto';
+          }
+        },
+
+        async sendDirectRequest() {
+          if (this.isSending) return;
+          this.isSending = true;
+
+          let path = '${endpoint.path}';
+          if (this.pathParams && typeof this.pathParams === 'object') {
+            for (const [pName, pVal] of Object.entries(this.pathParams)) {
+              if (pVal !== undefined && pVal !== null && String(pVal).trim() !== '') {
+                path = path.replace(new RegExp('\\\\{' + pName + '\\\\}', 'g'), encodeURIComponent(String(pVal).trim()));
+              }
+            }
+          }
+
+          let base = (this.baseUrl || '').trim();
+          if (!base.startsWith('http://') && !base.startsWith('https://')) {
+            base = 'http://' + base;
+          }
+          const cleanBase = base.endsWith('/') ? base.slice(0, -1) : base;
+          const cleanPath = path.startsWith('/') ? path : '/' + path;
+          let fullUrl = cleanBase + cleanPath;
+
+          const qp = new URLSearchParams();
+          if (Array.isArray(this.queryParams)) {
+            for (const q of this.queryParams) {
+              if (q.enabled !== false && q.key && q.key.trim()) {
+                qp.append(q.key.trim(), q.value !== undefined ? String(q.value) : '');
+              }
+            }
+          }
+
+          const auth = this.getEffectiveAuth();
+          if (auth && auth.type === 'apiKey' && auth.apiKeyPlacement === 'query' && auth.apiKeyName && auth.apiKeyValue) {
+            qp.append(auth.apiKeyName, auth.apiKeyValue);
+          }
+
+          const qs = qp.toString();
+          if (qs) {
+            fullUrl += (fullUrl.includes('?') ? '&' : '?') + qs;
+          }
+
+          const reqHeaders = {};
+          if (Array.isArray(this.headers)) {
+            for (const h of this.headers) {
+              if (h.enabled !== false && h.key && h.key.trim()) {
+                reqHeaders[h.key.trim()] = h.value !== undefined ? String(h.value) : '';
+              }
+            }
+          }
+
+          if (auth) {
+            if ((auth.type === 'bearer' || auth.type === 'oauth2' || auth.type === 'openIdConnect') && auth.token) {
+              reqHeaders['Authorization'] = (auth.bearerPrefix || 'Bearer') + ' ' + auth.token;
+            } else if (auth.type === 'apiKey' && auth.apiKeyPlacement !== 'query' && auth.apiKeyName && auth.apiKeyValue) {
+              reqHeaders[auth.apiKeyName] = auth.apiKeyValue;
+            } else if (auth.type === 'basic' && (auth.username || auth.password)) {
+              reqHeaders['Authorization'] = 'Basic ' + btoa((auth.username || '') + ':' + (auth.password || ''));
+            }
+          }
+
+          const methodUpper = '${endpoint.method.toUpperCase()}';
+          const isPayloadMethod = ['POST', 'PUT', 'PATCH'].includes(methodUpper);
+          const isMultipart = (this.selectedContentType || '').toLowerCase().includes('multipart');
+          let fetchBody = isPayloadMethod ? (this.body || undefined) : undefined;
+
+          if (isPayloadMethod && isMultipart && this.bodyMode === 'form' && Array.isArray(this.bodyFields)) {
+            const fd = new FormData();
+            for (const f of this.bodyFields) {
+              if (!f.enabled || !f.key || !f.key.trim()) continue;
+              if (f.file instanceof File) {
+                fd.append(f.key.trim(), f.file, f.fileName || f.file.name);
+              } else {
+                fd.append(f.key.trim(), f.value !== undefined ? f.value : '');
+              }
+            }
+            fetchBody = fd;
+            delete reqHeaders['Content-Type'];
+            delete reqHeaders['content-type'];
+          } else if (fetchBody && !reqHeaders['Content-Type'] && !reqHeaders['content-type']) {
+            reqHeaders['Content-Type'] = this.selectedContentType || 'application/json';
+          }
+
+          const headerLines = Object.entries(reqHeaders).map(([k, v]) => k + ': ' + v).join('\\r\\n');
+          const rawHttp = methodUpper + ' ' + fullUrl + ' HTTP/1.1\\r\\n' + headerLines + '\\r\\n\\r\\n' + (this.body || '');
+
+          let curl = 'curl -X ' + methodUpper + \" '\" + fullUrl + \"'\";
+          for (const [k, v] of Object.entries(reqHeaders)) {
+            curl += ' \\\\\\n  -H \\'' + k + ': ' + v.replace(/'/g, \"'\\\\''\") + '\\'';
+          }
+          if (isPayloadMethod && isMultipart && this.bodyMode === 'form' && Array.isArray(this.bodyFields)) {
+            for (const f of this.bodyFields) {
+              if (!f.enabled || !f.key || !f.key.trim()) continue;
+              if (f.type === 'file' || f.file instanceof File) {
+                curl += ' \\\\\\n  -F \\'' + f.key.trim() + '=@' + (f.fileName || f.value || 'file.bin') + '\\'';
+              } else {
+                curl += ' \\\\\\n  -F \\'' + f.key.trim() + '=' + (f.value !== undefined ? f.value : '') + '\\'';
+              }
+            }
+          } else if (this.body && isPayloadMethod) {
+            curl += ' \\\\\\n  --data-raw \\'' + this.body.replace(/'/g, \"'\\\\''\") + '\\'';
+          }
+
+          const actualRequest = {
+            method: methodUpper,
+            url: fullUrl,
+            headers: reqHeaders,
+            body: this.body,
+            rawHttp: rawHttp,
+            curlCommand: curl
+          };
+
+          const container = document.getElementById('response-panel-container');
+          if (container) {
+            container.innerHTML = '<div class=\"response-panel-loading\"><span class=\"btn-spinner\"></span> Executing direct browser request to ' + fullUrl + '…</div>';
+          }
+
+          let proxyResult = null;
+          let directError = null;
+          const startTime = performance.now();
+
+          try {
+            const res = await window.fetch(fullUrl, {
+              method: methodUpper,
+              headers: reqHeaders,
+              body: isPayloadMethod ? fetchBody : undefined
+            });
+            const endTime = performance.now();
+            const latencyMs = Math.round(endTime - startTime);
+            const text = await res.text();
+            const respHeaders = {};
+            res.headers.forEach((v, k) => { respHeaders[k] = v; });
+
+            proxyResult = {
+              statusCode: res.status,
+              statusText: res.statusText || (res.status === 200 ? 'OK' : ''),
+              headers: respHeaders,
+              body: text,
+              latencyMs: latencyMs,
+              contentType: res.headers.get('content-type') || 'text/plain'
+            };
+          } catch (err) {
+            const errMsg = err instanceof Error ? err.message : String(err);
+            let targetPort = '9000';
+            try { targetPort = new URL(cleanBase).port || '9000'; } catch(e) {}
+            directError = 'Direct Browser connection to ' + cleanBase + ' failed (' + errMsg + ').\\n\\n' +
+              'Troubleshooting Checklist for Localhost APIs:\\n' +
+              '1. Ensure your local server is running and listening on ' + cleanBase + '.\\n' +
+              '2. Enable CORS on your local server to allow requests from origin: \"' + window.location.origin + '\".\\n' +
+              '3. Chrome/Edge Private Network Access (PNA): When accessing localhost from a LAN IP (' + window.location.hostname + '), your local server must answer OPTIONS preflight with:\\n' +
+              '   Access-Control-Allow-Private-Network: true\\n' +
+              '   Access-Control-Allow-Origin: ' + window.location.origin + '\\n\\n' +
+              'Tip: Alternatively, enter your workstation LAN IP in Target Server (e.g. http://' + window.location.hostname.split('.').slice(0, 3).join('.') + '.x:' + targetPort + ') to proxy via backend.';
+          }
+
+          try {
+            const fd = new FormData();
+            fd.append('requestJson', JSON.stringify(actualRequest));
+            if (proxyResult) {
+              fd.append('resultJson', JSON.stringify(proxyResult));
+            }
+            if (directError) {
+              fd.append('error', directError);
+            }
+            const renderRes = await window.fetch('/api/proxy/render-client', {
+              method: 'POST',
+              body: fd
+            });
+            const html = await renderRes.text();
+            if (container) {
+              container.innerHTML = html;
+              if (window.Alpine) {
+                window.Alpine.initTree(container);
+              }
+            }
+          } catch (renderErr) {
+            if (container) {
+              container.innerHTML = '<div class=\"alert-error\">' + (directError || String(renderErr)) + '</div>';
+            }
+          } finally {
+            this.isSending = false;
+          }
         }
       }`}
     >
@@ -1175,7 +1423,19 @@ export const RequestPanel = ({ spec, endpoint }: RequestPanelProps) => {
           <span class="playground-title">API Playground</span>
         </div>
         <div class="header-actions">
-          <span class="badge badge-subtle">Proxied via Portal</span>
+          <button
+            type="button"
+            class="badge-mode-toggle"
+            x-bind:class="getEffectiveMode() === 'browser' ? 'badge-mode-browser' : ''"
+            x-on:click="toggleExecutionMode()"
+            x-bind:title="'Execution Mode: ' + (executionMode === 'auto' ? 'Auto-detected (' + getEffectiveMode() + ')' : executionMode) + '. Click to toggle.'"
+          >
+            <span
+              class="mode-dot"
+              x-bind:class="getEffectiveMode() === 'browser' ? 'dot-browser' : 'dot-proxy'"
+            ></span>
+            <span x-text="getEffectiveMode() === 'browser' ? (executionMode === 'auto' ? 'Auto: Direct (Browser)' : 'Direct (Browser)') : (executionMode === 'auto' ? 'Auto: Proxied (Backend)' : 'Proxied (Backend)')"></span>
+          </button>
         </div>
       </div>
 
@@ -1187,6 +1447,13 @@ export const RequestPanel = ({ spec, endpoint }: RequestPanelProps) => {
         hx-indicator="#send-request-btn"
         hx-disabled-elt="#send-request-btn"
         x-on:submit="
+          if (getEffectiveMode() === 'browser') {
+            $event.preventDefault();
+            $event.stopImmediatePropagation();
+            if (bodyMode === 'form') { syncBodyFromFields(); }
+            sendDirectRequest();
+            return false;
+          }
           const nowSec = Math.floor(Date.now() / 1000);
           const nowIso = new Date().toISOString();
           const nowDate = nowIso.split('T')[0];
@@ -1255,10 +1522,17 @@ export const RequestPanel = ({ spec, endpoint }: RequestPanelProps) => {
                 placeholder="http://localhost:3000"
               />
             )}
-            <button id="send-request-btn" type="submit" class="btn btn-primary">
-              <span class="htmx-indicator btn-spinner" aria-hidden="true"></span>
-              <span class="btn-label-idle"><IconPlay width={13} height={13} /> Send Request</span>
-              <span class="htmx-indicator btn-label-loading">Sending…</span>
+            <button
+              id="send-request-btn"
+              type="submit"
+              class="btn btn-primary"
+              x-bind:disabled="isSending"
+            >
+              <span class="btn-spinner" x-show="isSending" x-cloak></span>
+              <span class="htmx-indicator btn-spinner" x-show="!isSending" aria-hidden="true"></span>
+              <span class="btn-label-idle" x-show="!isSending"><IconPlay width={13} height={13} /> Send Request</span>
+              <span class="btn-label-loading" x-show="isSending" x-cloak>Sending…</span>
+              <span class="htmx-indicator btn-label-loading" x-show="!isSending">Sending…</span>
             </button>
           </div>
         </div>
@@ -1603,22 +1877,74 @@ export const RequestPanel = ({ spec, endpoint }: RequestPanelProps) => {
                             x-on:change="syncBodyFromFields()"
                             title="Include field in request"
                           />
-                          <input
-                            type="text"
-                            x-bind:class="f.fromSpec ? 'kv-input kv-input-readonly' : 'kv-input'"
-                            placeholder="Key"
-                            x-model="f.key"
-                            x-bind:readonly="f.fromSpec"
-                            x-on:input="syncBodyFromFields()"
-                          />
+                          <div class="kv-key-wrapper">
+                            <input
+                              type="text"
+                              x-bind:class="f.fromSpec ? 'kv-input kv-input-readonly' : 'kv-input'"
+                              placeholder="Key"
+                              x-model="f.key"
+                              x-bind:readonly="f.fromSpec"
+                              x-on:input="syncBodyFromFields()"
+                            />
+                            <template x-if="selectedContentType.toLowerCase().includes('multipart')">
+                              <button
+                                type="button"
+                                class="kv-type-pill"
+                                x-bind:class="f.type === 'file' ? 'type-pill-file' : 'type-pill-text'"
+                                x-bind:disabled="f.fromSpec"
+                                x-on:click="if (!f.fromSpec) { f.type = f.type === 'file' ? 'string' : 'file'; syncBodyFromFields(); }"
+                                x-text="f.type === 'file' ? 'FILE' : 'TEXT'"
+                                x-bind:title="f.fromSpec ? 'Field type defined by OpenAPI spec' : 'Click to toggle between TEXT and FILE'"
+                              ></button>
+                            </template>
+                          </div>
                           <div class="kv-divider"></div>
-                          <input
-                            type="text"
-                            class="kv-input"
-                            placeholder="Value"
-                            x-model="f.value"
-                            x-on:input="syncBodyFromFields()"
-                          />
+
+                          {/* Value column: Text Input or File Upload Picker */}
+                          <div class="kv-value-cell">
+                            <input
+                              type="text"
+                              class="kv-input"
+                              placeholder="Value"
+                              x-model="f.value"
+                              x-on:input="syncBodyFromFields()"
+                              x-show="f.type !== 'file'"
+                            />
+                            <div class="kv-file-control" x-show="f.type === 'file'" x-cloak>
+                              <input
+                                type="file"
+                                class="kv-file-hidden-input"
+                                x-bind:id="'body_file_input_' + idx"
+                                x-on:change="handleFileInput($event, f)"
+                              />
+                              <template x-if="!f.fileName">
+                                <button
+                                  type="button"
+                                  class="btn-file-picker"
+                                  x-on:click="document.getElementById('body_file_input_' + idx).click()"
+                                >
+                                  <IconUpload width={12} height={12} />
+                                  <span>Choose file...</span>
+                                </button>
+                              </template>
+                              <template x-if="f.fileName">
+                                <div class="kv-file-selected-badge">
+                                  <IconFile width={12} height={12} class="file-icon" />
+                                  <span class="file-name" x-text="f.fileName" x-bind:title="f.fileName"></span>
+                                  <span class="file-size" x-text="formatFileSize(f.fileSize)"></span>
+                                  <button
+                                    type="button"
+                                    class="file-clear-btn"
+                                    x-on:click="clearFileInput(f, idx)"
+                                    title="Remove file"
+                                  >
+                                    <IconClose width={10} height={10} />
+                                  </button>
+                                </div>
+                              </template>
+                            </div>
+                          </div>
+
                           <template x-if="!f.required">
                             <button
                               type="button"
@@ -2537,7 +2863,7 @@ function resolveSchemaRef(refStr: string, spec?: OpenApiDocument): SchemaObject 
   return null
 }
 
-function extractInitialBodyFields(
+export function extractInitialBodyFields(
   endpoint: EndpointOperation,
   contentType: string,
   spec?: OpenApiDocument,
@@ -2550,6 +2876,9 @@ function extractInitialBodyFields(
   required: boolean
   fromSpec: boolean
   description?: string
+  format?: string
+  fileName?: string
+  fileSize?: number
 }> {
   const fields: Array<{
     key: string
@@ -2559,6 +2888,9 @@ function extractInitialBodyFields(
     required: boolean
     fromSpec: boolean
     description?: string
+    format?: string
+    fileName?: string
+    fileSize?: number
   }> = []
 
   const mediaObj = endpoint.requestBody?.content?.[contentType]
@@ -2576,31 +2908,44 @@ function extractInitialBodyFields(
         propSchema = resolveSchemaRef(propSchema.$ref, spec) || propSchema
       }
       const isReq = requiredList.includes(propName)
+      const isFileField =
+        propSchema.type === 'file' ||
+        propSchema.format === 'binary' ||
+        propSchema.format === 'byte' ||
+        (propSchema.type === 'string' && (propSchema.format === 'binary' || propSchema.format === 'byte'))
+
       let defaultVal = ''
-      if (propSchema.example !== undefined) {
-        defaultVal = typeof propSchema.example === 'object' ? JSON.stringify(propSchema.example) : String(propSchema.example)
-      } else if (propSchema.default !== undefined) {
-        defaultVal = typeof propSchema.default === 'object' ? JSON.stringify(propSchema.default) : String(propSchema.default)
-      } else if (propSchema.enum && propSchema.enum.length > 0) {
-        defaultVal = String(propSchema.enum[0])
-      } else if (propSchema.type === 'integer' || propSchema.type === 'number') {
-        defaultVal = '1'
-      } else if (propSchema.type === 'boolean') {
-        defaultVal = 'true'
-      } else if (propSchema.type === 'array') {
-        defaultVal = '[]'
-      } else if (propSchema.type === 'object') {
-        defaultVal = '{}'
+      if (!isFileField) {
+        if (propSchema.example !== undefined) {
+          defaultVal = typeof propSchema.example === 'object' ? JSON.stringify(propSchema.example) : String(propSchema.example)
+        } else if (propSchema.default !== undefined) {
+          defaultVal = typeof propSchema.default === 'object' ? JSON.stringify(propSchema.default) : String(propSchema.default)
+        } else if (propSchema.enum && propSchema.enum.length > 0) {
+          defaultVal = String(propSchema.enum[0])
+        } else if (propSchema.type === 'integer' || propSchema.type === 'number') {
+          defaultVal = '1'
+        } else if (propSchema.type === 'boolean') {
+          defaultVal = 'true'
+        } else if (propSchema.type === 'array') {
+          defaultVal = '[]'
+        } else if (propSchema.type === 'object') {
+          defaultVal = '{}'
+        }
       }
+
+      const fieldType = isFileField
+        ? 'file'
+        : (propSchema.type || (typeof defaultVal === 'number' ? 'number' : typeof defaultVal === 'boolean' ? 'boolean' : 'string'))
 
       fields.push({
         key: propName,
         value: defaultVal,
-        type: propSchema.type || (typeof defaultVal === 'number' ? 'number' : typeof defaultVal === 'boolean' ? 'boolean' : 'string'),
+        type: fieldType,
         enabled: true,
         required: isReq,
         fromSpec: true,
-        description: propSchema.description
+        description: propSchema.description,
+        format: propSchema.format
       })
     }
   }

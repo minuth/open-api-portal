@@ -78,6 +78,38 @@ export function createPublicRoutes(keys: LoadedKeys): Hono {
     })
   })
 
+  // 17. POST /api/v1/documents/upload (Multipart Form: file + text input)
+  router.post('/api/v1/documents/upload', async (c) => {
+    let body: Record<string, unknown> = {}
+    try {
+      body = await c.req.parseBody()
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err)
+      return c.json({ error: `Failed to parse request as multipart form-data: ${msg}` }, 400)
+    }
+
+    const title = (body['title'] as string) || ''
+    const category = (body['category'] as string) || 'General'
+    const file = body['file'] as File | undefined
+
+    if (!file || typeof file !== 'object') {
+      return c.json({ error: 'Missing required file field' }, 400)
+    }
+
+    return c.json({
+      status: 'success',
+      id: `doc_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+      title,
+      category,
+      file: {
+        name: file.name,
+        size: file.size,
+        type: file.type || 'application/octet-stream'
+      },
+      uploadedAt: new Date().toISOString()
+    }, 201)
+  })
+
   // Public JWKS Discovery: GET /.well-known/jwks.json
   router.get('/.well-known/jwks.json', (c) => {
     return c.json({

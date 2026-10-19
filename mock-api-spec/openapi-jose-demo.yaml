@@ -1331,4 +1331,80 @@ paths:
                     type: string
                     example: 2.0.0
 
+  # =========================================================================
+  # 17. Multipart Form Document Upload (File + Metadata)
+  # =========================================================================
+  /api/v1/documents/upload:
+    post:
+      tags:
+        - Public
+        - Documents
+      summary: Upload Document with Metadata
+      description: |
+        Uploads a binary document along with form metadata fields using multipart/form-data.
+      operationId: uploadDocument
+      security: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+                - title
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Binary file document to upload
+                title:
+                  type: string
+                  description: Human-readable document title
+                  example: Quarterly Financial Report
+                category:
+                  type: string
+                  description: Classification category
+                  example: Finance
+                  enum:
+                    - Finance
+                    - Legal
+                    - Operations
+                    - Technical
+      responses:
+        '201':
+          description: Document successfully uploaded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  id:
+                    type: string
+                    example: doc_1792246438609_dfbd12
+                  title:
+                    type: string
+                    example: Quarterly Financial Report
+                  category:
+                    type: string
+                    example: Finance
+                  file:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        example: report-q3.pdf
+                      size:
+                        type: integer
+                        example: 41
+                      type:
+                        type: string
+                        example: application/pdf
+                  uploadedAt:
+                    type: string
+                    example: '2026-10-17T14:13:58.609Z'
+
 

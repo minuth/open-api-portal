@@ -94,7 +94,32 @@ export function normalizeMultipartBody(rawBody: string, currentContentType: stri
     }
   }
 
-  return { body: rawBody, contentType: contentTypeWithBoundary }
+  // 3. If it contains lines (e.g. key=value, key=@filename, key: value), wrap into multipart/form-data
+  const lines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+  const isLineFormat = lines.length > 0 && lines.every((l) => l.includes('=') || l.includes(':'))
+  if (isLineFormat) {
+    const parts: string[] = []
+    for (const line of lines) {
+      const delimiterIndex = line.indexOf('=') !== -1 ? line.indexOf('=') : line.indexOf(':')
+      const k = line.slice(0, delimiterIndex).trim()
+      let v = line.slice(delimiterIndex + 1).trim()
+      if (!k) continue
+      if (v.startsWith('=@') || v.startsWith('@')) {
+        const filename = v.replace(/^=@?/, '').trim() || 'file.bin'
+        parts.push(
+          `--${generatedBoundary}\r\nContent-Disposition: form-data; name="${k}"; filename="${filename}"\r\nContent-Type: application/octet-stream\r\n\r\nMock binary content for ${filename}`
+        )
+      } else {
+        parts.push(
+          `--${generatedBoundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}`
+        )
+      }
+    }
+    parts.push(`--${generatedBoundary}--\r\n`)
+    return { body: parts.join('\r\n'), contentType: contentTypeWithBoundary }
+  }
+
+  return { body: rawBody, contentType: currentContentType }
 }
 
 function buildActualRequestData(

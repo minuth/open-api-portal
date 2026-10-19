@@ -494,6 +494,21 @@ export async function runAllTests() {
       return { status: res.status, body: await res.json() }
     })
 
+    // 21. POST /api/v1/documents/upload (Multipart Form: File + Text Fields)
+    await runTest(21, 'POST /api/v1/documents/upload', 'Multipart Form Upload (File + Text Inputs)', async () => {
+      const formData = new FormData()
+      formData.append('title', 'Corporate Governance Policy')
+      formData.append('category', 'Legal')
+      const blob = new Blob(['Mock PDF byte stream for legal policy document'], { type: 'application/pdf' })
+      formData.append('file', blob, 'governance-policy.pdf')
+
+      const res = await fetch(`${BASE_URL}/api/v1/documents/upload`, {
+        method: 'POST',
+        body: formData
+      })
+      return { status: res.status, body: await res.json() }
+    })
+
     console.log('\n======================================================================')
     console.log(' Test Summary')
     console.log('======================================================================')
