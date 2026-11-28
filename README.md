@@ -14,6 +14,9 @@ Open API Portal is a centralized platform for exploring, documenting, and intera
   - [Supported Cryptographic Algorithms](#supported-cryptographic-algorithms)
 - [Interactive Playground Default Keys & Zero-Setup Testing](#interactive-playground-default-keys--zero-setup-testing)
 - [Specification Examples](#specification-examples)
+- [MCP E2E Testing](#mcp-e2e-testing)
+  - [Setup Workflow](#setup-workflow)
+  - [Available MCP Tools](#available-mcp-tools)
 - [Mock Specifications](#mock-specifications)
 - [Local Development](#local-development)
   - [Prerequisites](#prerequisites)
@@ -34,7 +37,8 @@ Open API Portal is a centralized platform for exploring, documenting, and intera
 - **Embedded Default Keys for JOSE**: Endpoints with `x-jose-security` can define default cryptographic keys directly in the specification using YAML anchors. Playground users can execute signing and encryption immediately without manually uploading PEM or JWK files.
 - **Spec-Enforced Authentication**: Automatic handling of HTTP Bearer, API Key, Basic Auth, OAuth 2.0, and OpenID Connect schemes with live JWT claims decoding.
 - **Native JOSE Extension (`x-jose-security`)**: Comprehensive declarative support for digital signatures (JWS), payload encryption (JWE), field-level encryption (Pure & Nested FLE), detached signatures, and nested envelopes (`cty: JWT`).
-- **Specification Management & Git Sync**: Store specifications in persistent storage or ephemeral sandbox sessions, with automated sync from GitHub, GitLab, and self-hosted Git repositories.
+- **Specification Management & Git Sync**: Store specifications in persistent storage or ephemeral sandbox sessions, import from `.yaml`/`.json` files or remote URLs, and sync from GitHub, GitLab, and self-hosted Git repositories.
+- **MCP E2E Contract Testing**: Built-in Streamable HTTP Model Context Protocol (`/mcp`) server that lets AI agents (Cursor, Claude, Antigravity) discover allowlisted endpoints, run chained multi-step scenarios with variable capture (`{{var}}`), validate responses against OpenAPI JSON schemas (Ajv), and save persistent Test Reports—without exposing target URLs or encrypted credentials.
 - **Unified Companion Mock Server**: Embedded mock gateway that validates cryptographic signatures, decrypts JWE payloads, issues tokens, and simulates industry API patterns with zero external dependencies.
 - **High-Contrast Dark Theme**: Fast, clean Linear/Vercel-inspired documentation interface with instant tag filtering, search, and response inspectors.
 
@@ -241,6 +245,46 @@ paths:
           placement: body
           defaultKey: *rsaPublicKey
 ```
+
+---
+
+## MCP E2E Testing
+
+Open API Portal includes a built-in **Model Context Protocol (MCP)** server at `/mcp` (Streamable HTTP) so AI coding assistants can run multi-step E2E API contract tests safely against your environments without ever seeing raw credentials or internal base URLs.
+
+- **Encrypted Test Profiles**: Target `baseUrl` and authentication configs (Bearer, API Key, Basic Auth) are encrypted at rest (`AES-256-GCM`) and injected server-side during execution.
+- **Scoped MCP Suites**: Define explicit endpoint allowlists (`METHOD + /path`) per suite so agents can only call approved operations.
+- **Chained Scenarios & Schema Validation**: Supports JSONPath/header variable capture (`{{var}}`), built-in tokens (`{{$uuid}}`, `{{$timestamp}}`, `{{$isoNow}}`, `{{$randomInt}}`), response/latency assertions, and live OpenAPI JSON Schema validation via Ajv.
+- **Persistent Test Reports**: Every MCP or UI run is saved under `/reports/<runId>` with pass/fail status, latency, redacted request/response payloads, and schema violation diagnostics.
+
+### Setup Workflow
+
+1. **Generate an MCP Token**: Go to **Settings → MCP Tokens**, enter a label (e.g. `Cursor Local`), and click **+ Generate MCP Token** to receive your `oap_mcp_...` bearer token.
+2. **Create a Test Profile & MCP Suite**: Go to **Test Suites** (`/tests`), create a **Test Profile** (OpenAPI spec, target Base URL, and optional auth), then click **+ Add Suite** and select **MCP (AI Agent Scope)** to choose allowlisted endpoints.
+3. **Connect Your MCP Client**: Add the Streamable HTTP config (shown right after token generation) to your IDE (`~/.cursor/mcp.json`, Claude, or Antigravity):
+
+```json
+{
+  "mcpServers": {
+    "open-api-portal": {
+      "url": "http://localhost:3000/mcp",
+      "headers": {
+        "Authorization": "Bearer oap_mcp_<your-token>"
+      }
+    }
+  }
+}
+```
+
+### Available MCP Tools
+
+| Tool | Description |
+| :--- | :--- |
+| `list_test_profiles` | Lists configured test profiles and attached OpenAPI specs without exposing target URLs or secrets. |
+| `list_mcp_suites` | Discovers MCP-enabled test suites for a profile. |
+| `get_suite_endpoints` | Returns the OpenAPI contract (parameters, request body, response schemas) for the suite's allowlisted endpoints. |
+| `run_test_scenarios` | Executes multi-step scenarios server-side with `{{var}}` chaining, assertions, and Ajv schema validation, returning diagnostics and a report link. |
+| `get_uncovered_endpoints` | Lists allowlisted endpoints in a suite that have not yet been covered by recent test runs. |
 
 ---
 
