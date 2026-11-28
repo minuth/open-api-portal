@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Open API Portal — OpenAPI, JOSE &amp; MCP Testing Platform</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2309090b'/%3E%3Crect x='2' y='2' width='28' height='28' rx='8' fill='%23161618' stroke='%233e3e44' stroke-width='1.75'/%3E%3Cpath d='M12 11L7 16L12 21' stroke='%23f0f0f2' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M20 11L25 16L20 21' stroke='%23f0f0f2' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M17.5 9.5L14.5 22.5' stroke='%23f0f0f2' stroke-width='2.25' stroke-linecap='round'/%3E%3C/svg%3E"
+  />
+  <style>
+    :root {
+      --bg-base: #09090b;
+      --bg-surface: #111113;
+      --bg-card: #161618;
+      --bg-hover: #1f1f23;
+      --bg-input: #1c1c20;
+      --border: #2a2a2e;
+      --border-hover: #3e3e44;
+      --text-main: #f0f0f2;
+      --text-muted: #8e8e99;
+      --text-subtle: #56565e;
+      --method-get: #10b981;
+      --method-get-bg: rgba(16, 185, 129, 0.10);
+      --method-post: #3b82f6;
+      --method-post-bg: rgba(59, 130, 246, 0.10);
+      --success: #34d399;
+      --success-bg: rgba(16, 185, 129, 0.10);
+      --success-border: rgba(16, 185, 129, 0.25);
+      --warning: #f59e0b;
+      --warning-bg: rgba(245, 158, 11, 0.10);
+      --warning-border: rgba(245, 158, 11, 0.25);
+      --danger: #f87171;
+      --danger-bg: rgba(239, 68, 68, 0.10);
+      --danger-border: rgba(239, 68, 68, 0.25);
+      --font-sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-mono: 'Geist Mono', 'JetBrains Mono', Consolas, monospace;
+      --radius-sm: 4px;
+      --radius-md: 6px;
+      --radius-lg: 10px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg-base);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background-color: var(--bg-base);
+      color: var(--text-main);
+      line-height: 1.55;
+      overflow-x: hidden;
+    }
+
+    code, pre {
+      font-family: var(--font-mono);
+    }
+
+    /* ─── Top Navigation ──────────────────────────────────────── */
+    .nav {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(9, 9, 11, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      letter-spacing: -0.02em;
+      color: var(--text-main);
+      text-decoration: none;
+    }
+
+    .brand-sub {
+      color: var(--text-subtle);
+      font-weight: 400;
+      font-size: 0.78rem;
+      padding-left: 10px;
+      border-left: 1px solid var(--border);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .nav-links a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 0.8rem;
+      font-weight: 500;
+      transition: color 0.12s;
+    }
+
+    .nav-links a:hover {
+      color: var(--text-main);
+    }
+
+    /* ─── Buttons ─────────────────────────────────────────────── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 14px;
+      border-radius: var(--radius-md);
+      font-family: var(--font-sans);
+      font-size: 0.8rem;
+      font-weight: 500;
+      line-height: 1;
+      border: 1px solid transparent;
+      cursor: pointer;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+    }
+
+    .btn-primary {
+      background: var(--text-main);
+      color: #09090b;
+      border-color: var(--text-main);
+    }
+
+    .btn-primary:hover {
+      background: #d8d8de;
+      border-color: #d8d8de;
+    }
+
+    .btn-secondary {
+      background: var(--bg-surface);
+      color: var(--text-main);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg-hover);
+      border-color: var(--border-hover);
+    }
+
+    .btn-xs {
+      height: 26px;
+      padding: 0 10px;
+      font-size: 0.74rem;
+    }
+
+    /* ─── Layout Container & Hero ─────────────────────────────── */
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    .hero {
+      padding: 72px 0 56px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .hero-inner {
+      max-width: 680px;
+    }
+
+    .hero-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+
+    .hero h1 {
+      margin: 0 0 16px;
+      font-size: clamp(1.9rem, 3.8vw, 2.85rem);
+      font-weight: 600;
+      letter-spacing: -0.035em;
+      line-height: 1.12;
+      color: var(--text-main);
+    }
+
+    .hero-desc {
+      margin: 0 0 24px;
+      max-width: 560px;
+      font-size: 0.96rem;
+      color: var(--text-muted);
+    }
+
+    .hero-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* ─── Feature Sections ────────────────────────────────────── */
+    .features-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .feature-row {
+      display: grid;
+      grid-template-columns: 0.9fr 1.2fr;
+      gap: 48px;
+      align-items: center;
+      padding: 64px 0;
+      border-bottom: 1px solid var(--border);
+      opacity: 0;
+      transform: translateY(20px);
+      transition: opacity 0.45s ease-out, transform 0.45s ease-out;
+    }
+
+    .feature-row.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .feature-label {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-subtle);
+      margin-bottom: 10px;
+    }
+
+    .feature-copy h2 {
+      margin: 0 0 10px;
+      font-size: 1.45rem;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      line-height: 1.25;
+      color: var(--text-main);
+    }
+
+    .feature-copy p {
+      margin: 0 0 18px;
+      font-size: 0.9rem;
+      color: var(--text-muted);
+    }
+
+    .feature-points {
+      list-style: none;
+      margin: 0 0 20px;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .feature-points li {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      padding-left: 14px;
+      position: relative;
+    }
+
+    .feature-points li::before {
+      content: "—";
+      position: absolute;
+      left: 0;
+      color: var(--text-subtle);
+    }
+
+    /* ─── Interactive Stage (Portal Card Style) ───────────────── */
+    .stage {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+
+    .stage-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
+    }
+
+    .stage-title {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .stage-body {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 280px;
+    }
+
+    .url-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+
+    .url-text {
+      flex: 1;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--text-main);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* ─── Badges & Tabs ───────────────────────────────────────── */
+    .method {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 6px;
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    .method.post { background: var(--method-post-bg); color: var(--method-post); }
+    .method.get  { background: var(--method-get-bg);  color: var(--method-get); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .badge.ok   { background: var(--success-bg); color: var(--success); border-color: var(--success-border); }
+    .badge.warn { background: var(--warning-bg); color: var(--warning); border-color: var(--warning-border); }
+    .badge.err  { background: var(--danger-bg);  color: var(--danger);  border-color: var(--danger-border); }
+
+    .tabs-bar {
+      display: inline-grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      gap: 4px;
+      padding: 3px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+      font-size: 0.75rem;
+      font-weight: 500;
+      height: 26px;
+      padding: 0 10px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.12s, color 0.12s, border-color 0.12s;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-main);
+    }
+
+    .tab-btn.active {
+      background: var(--bg-surface);
+      color: var(--text-main);
+      border-color: var(--border-hover);
+    }
+
+    .code-pre {
+      margin: 0;
+      padding: 12px;
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      line-height: 1.55;
+      color: var(--text-main);
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      min-height: 132px;
+    }
+
+    /* ─── Pipeline & Log Rows ─────────────────────────────────── */
+    .step-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .step-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      opacity: 0.38;
+      transition: opacity 0.25s, border-color 0.25s, background-color 0.25s;
+    }
+
+    .step-item.active {
+      opacity: 1;
+      border-color: var(--border-hover);
+      background: var(--bg-hover);
+    }
+
+    .step-item.done {
+      opacity: 1;
+      border-color: var(--success-border);
+    }
+
+    .step-item.hidden {
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity 0.25s, transform 0.25s, border-color 0.25s;
+    }
+
+    .step-item.hidden.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .step-title {
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--text-main);
+    }
+
+    .step-sub {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .row-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .row-mono {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--text-main);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .row-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    /* ─── Quick Start Footer ──────────────────────────────────── */
+    .quickstart {
+      padding: 56px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .quickstart h2 {
+      margin: 0 0 6px;
+      font-size: 1.25rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .quickstart p {
+      margin: 0;
+      font-size: 0.86rem;
+      color: var(--text-muted);
+    }
+
+    .cli-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 10px 8px 14px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text-main);
+    }
+
+    footer {
+      padding: 24px 0 36px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: var(--text-subtle);
+    }
+
+    @media (max-width: 880px) {
+      .feature-row {
+        grid-template-columns: 1fr;
+        gap: 24px;
+      }
+      .nav-links,
+      .brand-sub {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-inner">
+      <a href="#top" class="brand">
+        <!-- Exact Portal IconLogo -->
+        <svg width="20" height="20" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect x="2" y="2" width="28" height="28" rx="8" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.75" />
+          <path d="M12 11L7 16L12 21" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M20 11L25 16L20 21" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M17.5 9.5L14.5 22.5" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" />
+        </svg>
+        <span>Open API Portal</span>
+        <span class="brand-sub">Centralized API Management</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#playground">Playground</a>
+        <a href="#jose">JOSE Security</a>
+        <a href="#sources">Sources</a>
+        <a href="#mcp">MCP Testing</a>
+        <a href="#docs-sharing">Docs &amp; Sharing</a>
+      </nav>
+      <div class="hero-actions" style="display:flex;align-items:center;gap:8px;">
+        <a
+          href="https://github.com/minuth/open-api-portal"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-secondary btn-xs"
+          title="GitHub Repository"
+          aria-label="GitHub Repository"
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <a
+          href="https://github.com/minuth/open-api-portal#local-development"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-primary btn-xs"
+        >Install Guide</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="hero-inner">
+        <div class="hero-kicker">OpenAPI 3.0 / 3.1 · x-jose-security · MCP Server</div>
+        <h1>Interactive OpenAPI docs, JOSE cryptography, and E2E testing in one portal.</h1>
+        <p class="hero-desc">
+          Inspect endpoints, sign and encrypt payloads without manual key juggling, export cURL/fetch/axios snippets,
+          and let AI agents run schema-validated test suites against your APIs.
+        </p>
+      </div>
+    </section>
+
+    <div class="features-list">
+      <!-- 1. Interactive Playground & Snippets -->
+      <section class="feature-row" id="playground" data-demo="playground">
+        <div class="feature-copy">
+          <div class="feature-label">01 / Interactive Playground</div>
+          <h2>Execute requests &amp; copy ready-to-run snippets</h2>
+          <p>
+            Run requests directly from the browser or through the hardened backend proxy, inspect raw HTTP and JSON responses,
+            and copy <code>cURL</code>, <code>fetch</code>, or <code>axios</code> code with resolved auth headers.
+          </p>
+          <ul class="feature-points">
+            <li>Auto-built path, query, header, and payload editors</li>
+            <li>Live status, latency, and formatted JSON response tabs</li>
+            <li>One-click cURL, fetch, and axios snippet export</li>
+          </ul>
+          <button type="button" class="btn btn-secondary btn-xs" onclick="replayDemo('playground')">Replay</button>
+        </div>
+
+        <div class="stage">
+          <div class="stage-header">
+            <span class="stage-title">POST /api/v1/payments/create</span>
+            <span class="badge" id="pg-status">Idle</span>
+          </div>
+          <div class="stage-body">
+            <div class="url-bar">
+              <span class="method post">POST</span>
+              <span class="url-text">https://api.finsecure.dev/api/v1/payments/create</span>
+              <button type="button" class="btn btn-primary btn-xs" onclick="triggerPlaygroundSend()">Send</button>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div class="tabs-bar" id="pg-tabs">
+                <button type="button" class="tab-btn active" data-tab="response" onclick="setPlaygroundTab('response')">Response</button>
+                <button type="button" class="tab-btn" data-tab="curl" onclick="setPlaygroundTab('curl')">cURL</button>
+                <button type="button" class="tab-btn" data-tab="fetch" onclick="setPlaygroundTab('fetch')">fetch</button>
+                <button type="button" class="tab-btn" data-tab="axios" onclick="setPlaygroundTab('axios')">axios</button>
+              </div>
+              <span class="badge" id="pg-latency">0 ms</span>
+            </div>
+            <pre class="code-pre" id="pg-code"></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Native JOSE Security -->
+      <section class="feature-row" id="jose" data-demo="jose">
+        <div class="feature-copy">
+          <div class="feature-label">02 / x-jose-security</div>
+          <h2>Zero-setup JWS, JWE &amp; Field-Level Encryption</h2>
+          <p>
+            Declare cryptographic requirements directly in your OpenAPI spec. The portal signs headers,
+            attaches SHA-256 digests, encrypts payloads or individual fields, and verifies responses automatically.
+          </p>
+          <ul class="feature-points">
+            <li>JWS (RS256, ES256, PS256, EdDSA) &amp; detached RFC 7797</li>
+            <li>JWE (RSA-OAEP-256, ECDH-ES+A256KW, A256GCM)</li>
+            <li>Nested Sign-Then-Encrypt (<code>cty: JWT</code>) &amp; FLE</li>
+          </ul>
+          <button type="button" class="btn btn-secondary btn-xs" onclick="replayDemo('jose')">Replay</button>
+        </div>
+
+        <div class="stage">
+          <div class="stage-header">
+            <span class="stage-title">JOSE Pipeline · mode: both</span>
+            <span class="badge" id="jose-badge">Idle</span>
+          </div>
+          <div class="stage-body">
+            <div class="tabs-bar" id="jose-modes">
+              <button type="button" class="tab-btn active" onclick="setJoseMode('nested')">Nested JWS→JWE</button>
+              <button type="button" class="tab-btn" onclick="setJoseMode('fle')">Field-Level (FLE)</button>
+              <button type="button" class="tab-btn" onclick="setJoseMode('detached')">Detached JWS</button>
+            </div>
+            <div class="step-list" id="jose-pipeline">
+              <div class="step-item" data-step="0">
+                <div>
+                  <div class="step-title">1. Plaintext Request</div>
+                  <div class="step-sub" id="jose-s0">{ "amount": 1250.00, "currency": "USD" }</div>
+                </div>
+                <span class="badge">Input</span>
+              </div>
+              <div class="step-item" data-step="1">
+                <div>
+                  <div class="step-title">2. Sign &amp; Digest</div>
+                  <div class="step-sub" id="jose-s1">X-Signature: eyJhbGciOiJSUzI1NiIs... (RS256)</div>
+                </div>
+                <span class="badge">JWS</span>
+              </div>
+              <div class="step-item" data-step="2">
+                <div>
+                  <div class="step-title">3. Encrypt &amp; Verify</div>
+                  <div class="step-sub" id="jose-s2">cty: JWT → compact JWE (RSA-OAEP-256 + A256GCM)</div>
+                </div>
+                <span class="badge ok">Verified</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Multi-Source Import -->
+      <section class="feature-row" id="sources" data-demo="sources">
+        <div class="feature-copy">
+          <div class="feature-label">03 / Specification Sources</div>
+          <h2>Import from File, Remote URL, or Git SCM</h2>
+          <p>
+            Upload <code>.yaml</code> or <code>.json</code> specs, fetch from a remote OpenAPI URL (validated by the SSRF guard),
+            or sync GitHub and GitLab repositories using AES-256-GCM encrypted Personal Access Tokens.
+          </p>
+          <ul class="feature-points">
+            <li>Automatic JSON-to-YAML normalization on upload</li>
+            <li>Private in-memory Sandbox mode for Viewers &amp; Share Links</li>
+            <li>One-click resync from GitHub &amp; GitLab</li>
+          </ul>
+          <button type="button" class="btn btn-secondary btn-xs" onclick="replayDemo('sources')">Replay</button>
+        </div>
+
+        <div class="stage">
+          <div class="stage-header">
+            <span class="stage-title">OpenAPI Specification Source</span>
+            <span class="badge ok">Ready</span>
+          </div>
+          <div class="stage-body">
+            <div class="tabs-bar" id="src-tabs">
+              <button type="button" class="tab-btn active" onclick="setSourceTab('file')">File Upload</button>
+              <button type="button" class="tab-btn" onclick="setSourceTab('url')">From URL</button>
+              <button type="button" class="tab-btn" onclick="setSourceTab('scm')">Git SCM</button>
+            </div>
+            <pre class="code-pre" id="src-preview"></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. MCP Server & E2E Testing -->
+      <section class="feature-row" id="mcp" data-demo="mcp">
+        <div class="feature-copy">
+          <div class="feature-label">04 / MCP &amp; Contract Testing</div>
+          <h2>Multi-step E2E test suites via built-in MCP Server</h2>
+          <p>
+            Connect AI coding agents to <code>/mcp</code> with scoped tokens. Agents discover allowed endpoints,
+            chain captured variables across steps, and validate live JSON payloads against your OpenAPI schemas.
+          </p>
+          <ul class="feature-points">
+            <li>Variable capture (<code>{{jwt}}</code>, <code>{{orderId}}</code>) between steps</li>
+            <li>Encrypted profile auth hidden from MCP clients</li>
+            <li>Response schema validation &amp; persistent run reports</li>
+          </ul>
+          <button type="button" class="btn btn-secondary btn-xs" onclick="replayDemo('mcp')">Replay</button>
+        </div>
+
+        <div class="stage">
+          <div class="stage-header">
+            <span class="stage-title">MCP · run_test_scenarios</span>
+            <span class="badge" id="mcp-badge">Running</span>
+          </div>
+          <div class="stage-body">
+            <div class="step-list" id="mcp-steps">
+              <div class="step-item hidden">
+                <div class="row-left">
+                  <span class="method post">POST</span>
+                  <span class="row-mono">/api/v1/auth/token → capture {{jwt}}</span>
+                </div>
+                <div class="row-right"><span class="badge ok">200 · PASS</span></div>
+              </div>
+              <div class="step-item hidden">
+                <div class="row-left">
+                  <span class="method post">POST</span>
+                  <span class="row-mono">/api/v1/orders → capture {{orderId}}</span>
+                </div>
+                <div class="row-right"><span class="badge ok">201 · PASS</span></div>
+              </div>
+              <div class="step-item hidden">
+                <div class="row-left">
+                  <span class="method get">GET</span>
+                  <span class="row-mono">/api/v1/orders/{{orderId}} · Schema Check</span>
+                </div>
+                <div class="row-right"><span class="badge ok">200 · VALID</span></div>
+              </div>
+            </div>
+            <pre class="code-pre" id="mcp-summary" style="min-height:72px;"></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Centralized API Docs & Public Sharing -->
+      <section class="feature-row" id="docs-sharing" data-demo="docs">
+        <div class="feature-copy">
+          <div class="feature-label">05 / Centralized Docs &amp; Sharing</div>
+          <h2>Organize all API specs &amp; share scoped partner links</h2>
+          <p>
+            Manage every team specification in one searchable catalog with tag navigation, Markdown docs, and role-based access—or
+            publish expiring, custom-aliased share links for external partners without creating user accounts.
+          </p>
+          <ul class="feature-points">
+            <li>Unified spec catalog with instant endpoint &amp; tag search</li>
+            <li>Role-based access control (Admin, Editor, Viewer)</li>
+            <li>Custom-alias share links with expiry &amp; optional Sandbox upload</li>
+          </ul>
+          <button type="button" class="btn btn-secondary btn-xs" onclick="replayDemo('docs')">Replay</button>
+        </div>
+
+        <div class="stage">
+          <div class="stage-header">
+            <span class="stage-title">Specification Catalog &amp; Share Links</span>
+            <span class="badge ok" id="docs-badge">3 Specs</span>
+          </div>
+          <div class="stage-body">
+            <div class="tabs-bar" id="docs-tabs">
+              <button type="button" class="tab-btn active" onclick="setDocsTab('catalog')">API Catalog</button>
+              <button type="button" class="tab-btn" onclick="setDocsTab('share')">Public Share Links</button>
+            </div>
+            <div class="step-list" id="docs-rows"></div>
+            <pre class="code-pre" id="docs-detail" style="min-height:68px;"></pre>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer>
+      <span>Open API Portal</span>
+      <span>MIT License</span>
+    </footer>
+  </main>
+
+  <script>
+    // ─── Demo 1: Playground & Snippets ────────────────────────────
+    var pgSnippets = {
+      response: '{\n  "status": "AUTHORIZED",\n  "paymentId": "pay_2026_99184",\n  "amount": 450.00,\n  "currency": "USD",\n  "joseVerified": true\n}',
+      curl: "curl -X POST 'https://api.finsecure.dev/api/v1/payments/create' \\\n  -H 'Authorization: Bearer eyJhbGciOiJSUzI1NiIs...' \\\n  -H 'Content-Type: application/json' \\\n  --data-raw '{\"amount\":450,\"currency\":\"USD\"}'",
+      fetch: 'const response = await fetch("https://api.finsecure.dev/api/v1/payments/create", {\n  "method": "POST",\n  "headers": {\n    "Authorization": "Bearer eyJhbGciOiJSUzI1NiIs...",\n    "Content-Type": "application/json"\n  },\n  "body": "{\\"amount\\":450,\\"currency\\":\\"USD\\"}"\n});',
+      axios: 'const { status, data } = await axios.request({\n  "method": "post",\n  "url": "https://api.finsecure.dev/api/v1/payments/create",\n  "data": { "amount": 450, "currency": "USD" }\n});'
+    };
+
+    function setPlaygroundTab(tab) {
+      document.querySelectorAll('#pg-tabs .tab-btn').forEach(function (btn) {
+        btn.classList.toggle('active', btn.getAttribute('data-tab') === tab);
+      });
+      document.getElementById('pg-code').textContent = pgSnippets[tab];
+    }
+
+    function triggerPlaygroundSend() {
+      var statusEl = document.getElementById('pg-status');
+      var latEl = document.getElementById('pg-latency');
+      statusEl.className = 'badge warn';
+      statusEl.textContent = 'Sending...';
+      setTimeout(function () {
+        statusEl.className = 'badge ok';
+        statusEl.textContent = '201 Created';
+        latEl.textContent = '24 ms';
+        setPlaygroundTab('response');
+      }, 360);
+    }
+
+    function runPlaygroundDemo() {
+      setPlaygroundTab('curl');
+      setTimeout(function () { triggerPlaygroundSend(); }, 500);
+      setTimeout(function () { setPlaygroundTab('fetch'); }, 1700);
+      setTimeout(function () { setPlaygroundTab('response'); }, 2700);
+    }
+
+    // ─── Demo 2: JOSE Pipeline ────────────────────────────────────
+    var joseTimers = [];
+    var joseModesData = {
+      nested: [
+        '{ "amount": 1250.00, "currency": "USD" }',
+        'X-Signature: eyJhbGciOiJSUzI1NiIs... (RS256)',
+        'cty: JWT -> compact JWE (RSA-OAEP-256 + A256GCM)'
+      ],
+      fle: [
+        '{ "pan": "4242-****-4242", "cvv": "***" }',
+        'Outer JWS signs envelope + SHA-256 body digest',
+        'Sensitive fields encrypted into payload.encData'
+      ],
+      detached: [
+        '{ "transferId": "tx_88120", "instant": true }',
+        'Digest: SHA-256=47DEQpj8HBSa+/TImW+5JCeuQeR...',
+        'X-Signature: eyJhbGciOiJFUzI1NiJ9..MEUCIQ...'
+      ]
+    };
+
+    function setJoseMode(mode) {
+      var btns = document.querySelectorAll('#jose-modes .tab-btn');
+      var map = ['nested', 'fle', 'detached'];
+      btns.forEach(function (b, idx) { b.classList.toggle('active', map[idx] === mode); });
+      var lines = joseModesData[mode];
+      document.getElementById('jose-s0').textContent = lines[0];
+      document.getElementById('jose-s1').textContent = lines[1];
+      document.getElementById('jose-s2').textContent = lines[2];
+      runJoseDemo();
+    }
+
+    function runJoseDemo() {
+      joseTimers.forEach(clearTimeout);
+      joseTimers = [];
+      var steps = document.querySelectorAll('#jose-pipeline .step-item');
+      var badge = document.getElementById('jose-badge');
+      steps.forEach(function (s) { s.classList.remove('active', 'done'); });
+      badge.className = 'badge warn';
+      badge.textContent = 'Processing...';
+
+      steps.forEach(function (step, idx) {
+        joseTimers.push(setTimeout(function () {
+          if (idx > 0) {
+            steps[idx - 1].classList.remove('active');
+            steps[idx - 1].classList.add('done');
+          }
+          step.classList.add('active');
+          if (idx === steps.length - 1) {
+            joseTimers.push(setTimeout(function () {
+              step.classList.remove('active');
+              step.classList.add('done');
+              badge.className = 'badge ok';
+              badge.textContent = 'Verified';
+            }, 420));
+          }
+        }, idx * 460));
+      });
+    }
+
+    // ─── Demo 3: Multi-Source Import ──────────────────────────────
+    var srcTimers = [];
+    var srcContent = {
+      file: 'Source: Local File Upload (.yaml, .yml, .json)\nFile:   petstore-v3.json (14.2 KB)\nAction: Normalized JSON -> YAML -> ./storage/specs/petstore-v3.yaml\nStatus: 19 endpoints parsed and ready',
+      url:  'Source: Remote OpenAPI URL\nURL:    https://petstore3.swagger.io/api/v3/openapi.json\nGuard:  SSRF Check Passed (Public IP)\nStatus: Fetched & converted to YAML in 142 ms',
+      scm:  'Source: GitHub / GitLab Repository\nRepo:   finsecure-corp/payments-openapi (branch: main)\nAuth:   PAT decrypted via AES-256-GCM\nStatus: Synced 24 endpoints from openapi/payments.yaml'
+    };
+
+    function setSourceTab(tab) {
+      var btns = document.querySelectorAll('#src-tabs .tab-btn');
+      var keys = ['file', 'url', 'scm'];
+      btns.forEach(function (b, idx) { b.classList.toggle('active', keys[idx] === tab); });
+      document.getElementById('src-preview').textContent = srcContent[tab];
+    }
+
+    function runSourcesDemo() {
+      srcTimers.forEach(clearTimeout);
+      srcTimers = [];
+      setSourceTab('file');
+      srcTimers.push(setTimeout(function () { setSourceTab('url'); }, 1000));
+      srcTimers.push(setTimeout(function () { setSourceTab('scm'); }, 2000));
+    }
+
+    // ─── Demo 4: MCP E2E Testing ──────────────────────────────────
+    var mcpTimers = [];
+    function runMcpDemo() {
+      mcpTimers.forEach(clearTimeout);
+      mcpTimers = [];
+      var rows = document.querySelectorAll('#mcp-steps .step-item');
+      var badge = document.getElementById('mcp-badge');
+      var summary = document.getElementById('mcp-summary');
+      rows.forEach(function (r) { r.classList.remove('show', 'active'); });
+      badge.className = 'badge warn';
+      badge.textContent = 'Running...';
+      summary.textContent = 'Executing multi-step scenario via /mcp...';
+
+      rows.forEach(function (row, idx) {
+        mcpTimers.push(setTimeout(function () {
+          row.classList.add('show', 'active');
+          if (idx > 0) rows[idx - 1].classList.remove('active');
+          if (idx === rows.length - 1) {
+            mcpTimers.push(setTimeout(function () {
+              row.classList.remove('active');
+              badge.className = 'badge ok';
+              badge.textContent = '3 / 3 Passed';
+              summary.textContent = 'Scenario "Order Checkout Flow" passed (3/3 steps, 0 schema violations, 48 ms)';
+            }, 420));
+          }
+        }, idx * 440));
+      });
+    }
+
+    // ─── Demo 5: Centralized Docs & Sharing ──────────────────────
+    var docsTimers = [];
+    var docsData = {
+      catalog: {
+        badge: '3 Specs · RBAC',
+        rows: [
+          { left: 'Payments Core API', tag: 'v2.1.0', right: '24 endpoints', cls: 'ok' },
+          { left: 'Secured Store API', tag: 'v1.2.0', right: '11 endpoints', cls: 'ok' },
+          { left: 'Partner Sandbox Draft', tag: 'Sandbox', right: 'Private', cls: 'warn' }
+        ],
+        detail: 'Catalog: Searchable sidebar by tag, method, and path.\nRoles:   Admin (full) · Editor (specs/shares) · Viewer (read + sandbox)'
+      },
+      share: {
+        badge: 'Link Active',
+        rows: [
+          { left: '/shared/partner-q4', tag: '2 Specs', right: 'Expires 24h', cls: 'ok' },
+          { left: '/shared/public-todos', tag: '1 Spec', right: 'Never expires', cls: 'ok' },
+          { left: 'Sandbox Upload', tag: 'Guest', right: 'Allowed', cls: '' }
+        ],
+        detail: 'Share URL: https://portal.company.dev/shared/partner-q4\nAccess:    Read-only docs + Playground (revokable anytime)'
+      }
+    };
+
+    function setDocsTab(tab) {
+      var btns = document.querySelectorAll('#docs-tabs .tab-btn');
+      var keys = ['catalog', 'share'];
+      btns.forEach(function (b, idx) { b.classList.toggle('active', keys[idx] === tab); });
+      var data = docsData[tab];
+      document.getElementById('docs-badge').textContent = data.badge;
+      var container = document.getElementById('docs-rows');
+      container.innerHTML = '';
+      data.rows.forEach(function (item, idx) {
+        var row = document.createElement('div');
+        row.className = 'step-item hidden';
+        row.innerHTML =
+          '<div class="row-left"><span class="badge">' + item.tag + '</span><span class="row-mono">' + item.left + '</span></div>' +
+          '<div class="row-right"><span class="badge ' + item.cls + '">' + item.right + '</span></div>';
+        container.appendChild(row);
+        setTimeout(function () { row.classList.add('show'); }, idx * 140);
+      });
+      document.getElementById('docs-detail').textContent = data.detail;
+    }
+
+    function runDocsDemo() {
+      docsTimers.forEach(clearTimeout);
+      docsTimers = [];
+      setDocsTab('catalog');
+      docsTimers.push(setTimeout(function () { setDocsTab('share'); }, 1400));
+    }
+
+    // ─── Replay & Scroll Observer ─────────────────────────────────
+    var demoRunners = {
+      playground: runPlaygroundDemo,
+      jose: runJoseDemo,
+      sources: runSourcesDemo,
+      mcp: runMcpDemo,
+      docs: runDocsDemo
+    };
+
+    function replayDemo(name) {
+      if (demoRunners[name]) demoRunners[name]();
+    }
+
+    setPlaygroundTab('response');
+    setSourceTab('file');
+    setDocsTab('catalog');
+
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        var el = entry.target;
+        el.classList.add('is-visible');
+        var demoName = el.getAttribute('data-demo');
+        if (demoName && !el.getAttribute('data-played')) {
+          el.setAttribute('data-played', 'true');
+          replayDemo(demoName);
+        }
+      });
+    }, { threshold: 0.25 });
+
+    document.querySelectorAll('.feature-row').forEach(function (row) {
+      observer.observe(row);
+    });
+  </script>
+</body>
+</html>

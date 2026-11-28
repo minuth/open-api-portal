@@ -4,6 +4,30 @@ Open API Portal is a centralized platform for exploring, documenting, and intera
 
 ---
 
+## Table of Contents
+
+- [Features](#features)
+- [Tech Stack](#tech-stack)
+- [JOSE OpenAPI Extension (`x-jose-security`)](#jose-openapi-extension-x-jose-security)
+  - [Hierarchy & Inheritance](#hierarchy--inheritance)
+  - [Extension Schema Reference](#extension-schema-reference)
+  - [Supported Cryptographic Algorithms](#supported-cryptographic-algorithms)
+- [Interactive Playground Default Keys & Zero-Setup Testing](#interactive-playground-default-keys--zero-setup-testing)
+- [Specification Examples](#specification-examples)
+- [Mock Specifications](#mock-specifications)
+- [Local Development](#local-development)
+  - [Prerequisites](#prerequisites)
+  - [Local Configuration (`.env`)](#local-configuration-env)
+  - [Run Locally](#run-locally)
+- [Production Deployment](#production-deployment)
+  - [Production Environment Checklist (`.env`)](#production-environment-checklist-env)
+  - [Option 1: Native Node.js Runtime](#option-1-native-nodejs-runtime)
+  - [Option 2: Dockerfile](#option-2-dockerfile)
+  - [Option 3: Docker Compose](#option-3-docker-compose)
+- [License](#license)
+
+---
+
 ## Features
 
 - **Interactive API Playground**: Execute requests directly with dynamic target server selection, path/query parameter inputs, and payload editors. Input controls strictly reflect the active OpenAPI specification.
@@ -226,14 +250,14 @@ Set `ENABLE_MOCK_API=true` in your `.env` to enable the companion mock server an
 
 ---
 
-## Getting Started
+## Local Development
 
 ### Prerequisites
 
 - **Node.js**: v20.0.0 or higher (or **Bun** v1.0+)
 - **npm**: v9.0.0 or higher
 
-### Configuration (`.env`)
+### Local Configuration (`.env`)
 
 Copy `example.env` to `.env`:
 
@@ -241,15 +265,18 @@ Copy `example.env` to `.env`:
 cp example.env .env
 ```
 
-Key environment variables:
+Recommended `.env` values for local development:
 
 ```ini
 PORT=3000
+HOST=0.0.0.0
+NODE_ENV=development
 DATABASE_PATH=./storage/portal.db
 ENCRYPTION_SECRET=open-api-portal-secret-key-2026-secure-32byte!
 
 # Initial Admin Credentials
 INITIAL_ADMIN_USERNAME=admin
+INITIAL_ADMIN_EMAIL=admin@portal.local
 INITIAL_ADMIN_PASSWORD=admin123
 
 # Companion Mock Server (runs on same unified port and auto-syncs mock-api-spec/)
@@ -258,19 +285,112 @@ ENABLE_MOCK_API=true
 
 > **Note on Proxy & SSRF Policy**: By default, `/api/proxy` and URL import block requests to `localhost`, loopback (`127.0.0.1`, `::1`), private LAN (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), and cloud metadata IPs (`169.254.169.254`). When running locally against `localhost` or the companion mock server, sign in as an **Admin** and enable **Allow Localhost & Private Network Targets** under **Settings → Security → Proxy & SSRF Policy**.
 
-### Installation & Run
+### Run Locally
 
 1. Install dependencies:
    ```bash
    npm install
    ```
 
-2. Start the development server (with mock server enabled):
+2. Start the development server (hot-reload + mock server):
    ```bash
    npm run dev
    ```
 
 3. Open [http://localhost:3000](http://localhost:3000). Default credentials: `admin` / `admin123`.
+
+4. Run verification checks:
+   ```bash
+   npm run build      # TypeScript typecheck
+   npm test           # Unit tests
+   npm run test:mock  # JOSE & Mock API integration tests
+   ```
+
+---
+
+## Production Deployment
+
+### Production Environment Checklist (`.env`)
+
+Before deploying to production, configure these environment variables:
+
+1. `NODE_ENV=production` — Enables production security checks (including strict `ENCRYPTION_SECRET` validation).
+2. `ENCRYPTION_SECRET` — Set a unique **32+ character** secret (e.g., `openssl rand -hex 32`). The server will refuse to start in production if missing or shorter than 32 characters.
+3. `INITIAL_ADMIN_PASSWORD` — Override the default `admin123` password before first boot (along with `INITIAL_ADMIN_USERNAME` and `INITIAL_ADMIN_EMAIL`).
+4. `ENABLE_MOCK_API=false` — Disable the companion mock server unless you intentionally want sample mock endpoints mounted.
+5. `DATABASE_PATH=./storage/portal.db` — Point to a persistent disk path for the SQLite database.
+6. `HOST=0.0.0.0` & `PORT=3000` — Bind interface and listening port for your host or container.
+
+---
+
+### Option 1: Native Node.js Runtime
+
+Requires **Node.js v20+** (with C++ build tools for `better-sqlite3` if prebuilt binaries are unavailable).
+
+1. Install production dependencies and verify types:
+   ```bash
+   npm ci
+   npm run build
+   ```
+
+2. Create `.env` from `example.env` and configure production values:
+   ```ini
+   PORT=3000
+   HOST=0.0.0.0
+   NODE_ENV=production
+   DATABASE_PATH=./storage/portal.db
+   ENCRYPTION_SECRET=<output-of-openssl-rand-hex-32>
+   INITIAL_ADMIN_USERNAME=admin
+   INITIAL_ADMIN_EMAIL=admin@your-domain.com
+   INITIAL_ADMIN_PASSWORD=<strong-password>
+   ENABLE_MOCK_API=false
+   ```
+
+3. Start the server:
+   ```bash
+   npm start
+   ```
+   For process management, run under `pm2` (`pm2 start npm --name open-api-portal -- start`) or a `systemd` service unit.
+
+---
+
+### Option 2: Dockerfile
+
+The repository includes a production [Dockerfile](Dockerfile) based on `node:22-bookworm-slim` that rebuilds `better-sqlite3` from source.
+
+1. Build the image:
+   ```bash
+   docker build -t open-api-portal:latest .
+   ```
+
+2. Run the container with a persistent `./storage` volume and `.env` file:
+   ```bash
+   docker run -d \
+     --name open-api-portal \
+     --restart unless-stopped \
+     -p 3000:3000 \
+     --env-file .env \
+     -v "$(pwd)/storage:/app/storage" \
+     open-api-portal:latest
+   ```
+
+3. Verify health:
+   ```bash
+   curl http://localhost:3000/health
+   ```
+
+---
+
+### Option 3: Docker Compose
+
+The repository includes a [docker-compose.yml](docker-compose.yml) configured with `.env` loading, persistent `./storage:/app/storage` volume mounting, and a `/health` check.
+
+1. Ensure your production `.env` file is configured (see the checklist above).
+2. Build and start the service:
+   ```bash
+   docker compose up -d --build
+   docker compose logs -f
+   ```
 
 ---
 
