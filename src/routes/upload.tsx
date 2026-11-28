@@ -1,57 +1,107 @@
-import { Hono } from 'hono'
+import { Context, Hono } from 'hono'
 import { jsx } from 'hono/jsx'
 import { localStorageProvider, memoryStorageProvider } from '../services/storage-instances'
 import { shareService } from '../services/share-service'
 import { AlertBox } from '../components/alert-box'
-import { InvalidSpecError, StorageError } from '../types/errors'
+import { InvalidSpecError, SsrfBlockedError, StorageError } from '../types/errors'
 import { logServerError } from '../utils/logger'
+import { validateProxyTargetUrl } from '../utils/ssrf-guard'
+import { UserRecord } from '../db/schema'
 
 export const uploadApp = new Hono()
+
+function resolveUploadMode(
+  user: UserRecord | null | undefined,
+  requestedMode: string
+): { mode: 'save' | 'view' } | { errorResponse: Response } {
+  let mode: 'save' | 'view' = requestedMode === 'view' ? 'view' : 'save'
+
+  if (user?.id?.startsWith('ext_')) {
+    const linkId = user.id.replace('ext_', '')
+    const link = shareService.getSharedLinkById(linkId)
+    if (!link || link.allowSandboxUpload !== 1) {
+      return {
+        errorResponse: new Response('Forbidden', { status: 403 })
+      }
+    }
+    mode = 'view'
+  } else if (user?.role === 'viewer') {
+    if (mode === 'save') {
+      return {
+        errorResponse: new Response('ViewerSaveDenied', { status: 403 })
+      }
+    }
+    mode = 'view'
+  }
+
+  if (mode === 'save' && user && user.role !== 'admin' && user.role !== 'editor') {
+    return {
+      errorResponse: new Response('RoleSaveDenied', { status: 403 })
+    }
+  }
+
+  return { mode }
+}
+
+function renderPermissionError(c: Context, errFlag: Response) {
+  if (errFlag.status === 403) {
+    return c.html(
+      <AlertBox
+        title="Access Denied"
+        message="You do not have permission to save specifications in this mode."
+      />,
+      403
+    )
+  }
+  return c.html(<AlertBox title="Access Denied" message="Unauthorized upload request." />, 403)
+}
+
+async function persistAndRedirect(
+  c: Context,
+  user: UserRecord | null | undefined,
+  mode: 'save' | 'view',
+  filename: string,
+  content: string
+) {
+  const doc =
+    mode === 'view'
+      ? await memoryStorageProvider.saveSpec(filename, content, user?.id)
+      : await localStorageProvider.saveSpec(filename, content)
+
+  if (user?.id?.startsWith('ext_')) {
+    const linkId = user.id.replace('ext_', '')
+    const link = shareService.getSharedLinkById(linkId)
+    const shareSlug = link?.alias || link?.token || linkId
+    c.header('HX-Redirect', `/shared/${shareSlug}?specId=${encodeURIComponent(doc.id)}`)
+    return c.text('Upload Successful')
+  }
+
+  c.header('HX-Redirect', `/specs/${encodeURIComponent(doc.id)}`)
+  return c.text('Upload Successful')
+}
+
+function handleUploadError(c: Context, routeLabel: string, err: unknown) {
+  logServerError(routeLabel, err)
+  const message = err instanceof Error ? err.message : String(err)
+  let title = 'Upload Error'
+  if (err instanceof InvalidSpecError) {
+    title = 'Invalid OpenAPI Specification'
+  } else if (err instanceof StorageError) {
+    title = 'Storage Error'
+  } else if (err instanceof SsrfBlockedError) {
+    title = 'Blocked Target URL'
+  }
+  return c.html(<AlertBox title={title} message={message} />, 400)
+}
 
 uploadApp.post('/api/upload', async (c) => {
   try {
     const user = c.get('user')
     const body = await c.req.parseBody()
     const specFile = body['specFile']
-    let mode = (body['mode'] as string) || 'save'
-
-    // External viewers accessing via public share link
-    if (user?.id?.startsWith('ext_')) {
-      const linkId = user.id.replace('ext_', '')
-      const link = shareService.getSharedLinkById(linkId)
-      if (!link || link.allowSandboxUpload !== 1) {
-        return c.html(
-          <AlertBox
-            title="Access Denied"
-            message="Uploading sandbox specifications is not allowed for this share link."
-          />,
-          403
-        )
-      }
-      mode = 'view'
-    } else if (user?.role === 'viewer') {
-      // Viewer role is strictly restricted to Sandbox (view-only) mode
-      if (mode === 'save') {
-        return c.html(
-          <AlertBox
-            title="Access Denied"
-            message="As a Viewer, you can only upload private Sandbox specifications."
-          />,
-          403
-        )
-      }
-      mode = 'view'
-    }
-
-    // Saving to project requires admin or editor role
-    if (mode === 'save' && user && user.role !== 'admin' && user.role !== 'editor') {
-      return c.html(
-        <AlertBox
-          title="Access Denied"
-          message="Only Admins and Editors can save specifications to the project."
-        />,
-        403
-      )
+    const modeCheck = resolveUploadMode(user, ((body['mode'] as string) || 'save').trim())
+    if ('errorResponse' in modeCheck) {
+      return renderPermissionError(c, modeCheck.errorResponse)
     }
 
     if (!specFile) {
@@ -62,13 +112,13 @@ uploadApp.post('/api/upload', async (c) => {
     }
 
     let filename = 'uploaded-spec.yaml'
-    let yamlContent = ''
+    let content = ''
 
     if (specFile instanceof File) {
       filename = specFile.name || filename
-      yamlContent = await specFile.text()
+      content = await specFile.text()
     } else if (typeof specFile === 'string') {
-      yamlContent = specFile
+      content = specFile
     } else {
       return c.html(
         <AlertBox title="Upload Failed" message="Invalid file format uploaded." />,
@@ -76,43 +126,76 @@ uploadApp.post('/api/upload', async (c) => {
       )
     }
 
-    if (!yamlContent || !yamlContent.trim()) {
+    if (!content || !content.trim()) {
       return c.html(
         <AlertBox title="Upload Failed" message="The uploaded file is empty." />,
         400
       )
     }
 
-    let doc
-    if (mode === 'view') {
-      // Sandbox mode: pass current userId to isolate sandbox specs to the logged in user
-      doc = await memoryStorageProvider.saveSpec(filename, yamlContent, user?.id)
-    } else {
-      doc = await localStorageProvider.saveSpec(filename, yamlContent)
-    }
-
-    if (user?.id?.startsWith('ext_')) {
-      const linkId = user.id.replace('ext_', '')
-      const link = shareService.getSharedLinkById(linkId)
-      const shareSlug = link?.alias || link?.token || linkId
-      c.header('HX-Redirect', `/shared/${shareSlug}?specId=${encodeURIComponent(doc.id)}`)
-      return c.text('Upload Successful')
-    }
-
-    c.header('HX-Redirect', `/specs/${encodeURIComponent(doc.id)}`)
-    return c.text('Upload Successful')
+    return await persistAndRedirect(c, user, modeCheck.mode, filename, content)
   } catch (err: unknown) {
-    logServerError('POST /api/upload', err)
-
-    const message = err instanceof Error ? err.message : String(err)
-    let title = 'Upload Error'
-    if (err instanceof InvalidSpecError) {
-      title = 'Invalid OpenAPI Specification'
-    } else if (err instanceof StorageError) {
-      title = 'Storage Error'
-    }
-
-    return c.html(<AlertBox title={title} message={message} />, 400)
+    return handleUploadError(c, 'POST /api/upload', err)
   }
 })
 
+uploadApp.post('/api/upload-url', async (c) => {
+  try {
+    const user = c.get('user')
+    const body = await c.req.parseBody()
+    const specUrl = ((body['specUrl'] as string) || '').trim()
+    const customFilename = ((body['filename'] as string) || '').trim()
+    const modeCheck = resolveUploadMode(user, ((body['mode'] as string) || 'save').trim())
+    if ('errorResponse' in modeCheck) {
+      return renderPermissionError(c, modeCheck.errorResponse)
+    }
+
+    if (!specUrl) {
+      return c.html(
+        <AlertBox title="Import Failed" message="Please provide a valid OpenAPI URL." />,
+        400
+      )
+    }
+
+    const validatedUrl = await validateProxyTargetUrl(specUrl)
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 15000)
+
+    let content = ''
+    try {
+      const response = await fetch(validatedUrl.toString(), {
+        headers: { Accept: 'application/json, application/yaml, text/yaml, */*' },
+        signal: controller.signal
+      })
+      clearTimeout(timeoutId)
+
+      if (!response.ok) {
+        return c.html(
+          <AlertBox
+            title="Import Failed"
+            message={`Remote URL returned HTTP ${response.status} (${response.statusText}).`}
+          />,
+          400
+        )
+      }
+      content = await response.text()
+    } catch (fetchErr: unknown) {
+      clearTimeout(timeoutId)
+      const msg = fetchErr instanceof Error ? fetchErr.message : String(fetchErr)
+      return c.html(<AlertBox title="Import Failed" message={`Could not fetch URL: ${msg}`} />, 400)
+    }
+
+    if (!content || !content.trim()) {
+      return c.html(<AlertBox title="Import Failed" message="The remote specification is empty." />, 400)
+    }
+
+    const urlSegment = validatedUrl.pathname.split('/').filter(Boolean).pop() || validatedUrl.hostname
+    const derivedName = (customFilename || urlSegment || 'imported-spec')
+      .replace(/[^a-zA-Z0-9._-]/g, '-')
+      .replace(/^-+|-+$/g, '') || 'imported-spec'
+
+    return await persistAndRedirect(c, user, modeCheck.mode, derivedName, content)
+  } catch (err: unknown) {
+    return handleUploadError(c, 'POST /api/upload-url', err)
+  }
+})

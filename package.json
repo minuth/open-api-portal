@@ -10,22 +10,28 @@
     "build": "tsc --noEmit",
     "start": "tsx src/index.tsx",
     "db:generate": "drizzle-kit generate",
+    "test": "tsx --test test/unit-test.ts",
     "test:mock": "tsx --env-file-if-exists=.env test/mock-api-test.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "better-sqlite3": "^13.0.3",
     "drizzle-orm": "^0.45.2",
     "hono": "^4.13.1",
     "jose": "^6.2.10",
     "js-yaml": "^5.2.3",
     "marked": "^18.0.12",
+    "sanitize-html": "^2.18.2",
     "tsx": "^4.23.12"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^26.2.0",
+    "@types/sanitize-html": "^2.16.2",
     "drizzle-kit": "^0.31.10",
     "typescript": "^7.0.2"
   },

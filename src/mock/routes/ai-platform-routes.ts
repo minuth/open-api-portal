@@ -1,21 +1,85 @@
 import crypto from 'node:crypto'
-import { Hono } from 'hono'
+import { Context, Hono, Next } from 'hono'
+
+async function requireBearerAuth(c: Context, next: Next) {
+  const authHeader = (c.req.header('Authorization') || c.req.header('authorization') || '').trim()
+  if (!authHeader.toLowerCase().startsWith('bearer ')) {
+    return c.json(
+      {
+        error: 'UNAUTHORIZED',
+        message: "Missing or invalid authentication credentials. Provide 'Authorization: Bearer <token>' header."
+      },
+      401
+    )
+  }
+
+  const token = authHeader.slice(7).trim()
+  if (!token) {
+    return c.json(
+      {
+        error: 'UNAUTHORIZED',
+        message: 'Bearer token value cannot be empty.'
+      },
+      401
+    )
+  }
+
+  return next()
+}
+
+interface ChatMessage {
+  role: 'system' | 'user' | 'assistant'
+  content: string
+}
+
+const VALID_ROLES = new Set(['system', 'user', 'assistant'])
+
+function validateChatCompletionBody(body: unknown): { valid: true; model: string; messages: ChatMessage[] } | { valid: false; error: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { valid: false, error: 'Request body must be a JSON object.' }
+  }
+
+  const record = body as Record<string, unknown>
+  if (typeof record.model !== 'string' || record.model.trim() === '') {
+    return { valid: false, error: 'Missing or invalid required field: "model" must be a non-empty string.' }
+  }
+
+  if (!Array.isArray(record.messages) || record.messages.length === 0) {
+    return { valid: false, error: 'Missing or invalid required field: "messages" must be a non-empty array.' }
+  }
+
+  for (const item of record.messages) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      return { valid: false, error: 'Each item in "messages" must be an object with "role" and "content".' }
+    }
+    const msg = item as Record<string, unknown>
+    if (typeof msg.role !== 'string' || !VALID_ROLES.has(msg.role) || typeof msg.content !== 'string') {
+      return { valid: false, error: 'Each message must include a valid "role" (system|user|assistant) and string "content".' }
+    }
+  }
+
+  return { valid: true, model: record.model, messages: record.messages as ChatMessage[] }
+}
 
 export function createAiPlatformRoutes(): Hono {
   const router = new Hono()
 
   // 1. POST /api/v1/chat/completions
-  router.post('/api/v1/chat/completions', async (c) => {
-    let body: Record<string, unknown> = {}
+  router.post('/api/v1/chat/completions', requireBearerAuth, async (c) => {
+    let rawBody: unknown
     try {
-      body = await c.req.json()
+      rawBody = await c.req.json()
     } catch {
-      body = {}
+      return c.json({ error: 'Invalid or unparseable JSON body.' }, 400)
     }
 
-    const model = String(body.model || 'cortex-chat-v2')
-    const messages = Array.isArray(body.messages) ? body.messages : []
-    const lastUserMessage = [...messages].reverse().find((m: unknown) => (m as { role: string })?.role === 'user')?.content || 'Hello!'
+    const validation = validateChatCompletionBody(rawBody)
+    if (!validation.valid) {
+      return c.json({ error: validation.error }, 400)
+    }
+
+    const { model, messages } = validation
+    const lastUserMessage = [...messages].reverse().find((m) => m.role === 'user')?.content || 'Hello!'
 
     const sampleAnswers: Record<string, string> = {
       default: `Zero-trust request signing commonly utilizes JSON Web Signatures (RFC 7515) with an asymmetric key (such as RS256 or ES256). The caller signs the HTTP payload and includes the detached signature and an RFC 3230 Digest header.`,
@@ -52,7 +116,7 @@ export function createAiPlatformRoutes(): Hono {
   })
 
   // 2. POST /api/v1/embeddings
-  router.post('/api/v1/embeddings', async (c) => {
+  router.post('/api/v1/embeddings', requireBearerAuth, async (c) => {
     let body: Record<string, unknown> = {}
     try {
       body = await c.req.json()
@@ -82,7 +146,7 @@ export function createAiPlatformRoutes(): Hono {
   })
 
   // 3. GET /api/v1/models
-  router.get('/api/v1/models', (c) => {
+  router.get('/api/v1/models', requireBearerAuth, (c) => {
     return c.json({
       object: 'list',
       data: [
@@ -112,7 +176,7 @@ export function createAiPlatformRoutes(): Hono {
   })
 
   // 4. GET /api/v1/usage
-  router.get('/api/v1/usage', (c) => {
+  router.get('/api/v1/usage', requireBearerAuth, (c) => {
     return c.json({
       organizationId: 'org_cortex_enterprise_01',
       tier: 'Scale Tier 4',

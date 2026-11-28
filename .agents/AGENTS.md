@@ -69,7 +69,7 @@ These guidelines dictate coding conventions, architectural boundaries, and softw
 * **HTMX Error Partials**: Catch errors in Hono controllers and render human-readable alert partials (`<div class="alert-error">...</div>`) so HTMX can display them to the user cleanly.
 
 ### 3.4 DRY (Don't Repeat Yourself)
-* **Component Reuse**: Reuse common UI elements (`Header`, `MethodBadge`, `RequestInputRow`, `AlertBox`).
+* **Component Reuse**: Reuse common UI elements (`Header`, `MethodBadge`, `RequestInputRow`, `AlertBox`) and build all standard page shells, cards, drawers, tables, empty states, and form grids exclusively with the reusable primitives in `src/components/ui-kit.tsx` (`PageShell`, `Card`, `CardBody`, `CardDrawer`, `CardTable`, `CardEmptyState`, `FormRow`, `FormField`, `FormActions`).
 * **Centralized Logic**: Centralize header building, query string serialization, and latency calculation helpers.
 
 ### 3.5 File & Directory Naming Conventions (Strict Kebab-Case)
@@ -111,17 +111,27 @@ These guidelines dictate coding conventions, architectural boundaries, and softw
   * Style status and provider tags (GitHub, GitLab, Local, Sandbox) as compact, mono-spaced pills (`font-size: 0.68rem; padding: 0.15rem 0.5rem`).
   * Use subtle translucent backgrounds (`rgba(...)`) and matching 20% opacity borders instead of solid block colors.
 
+### 3.9 Mandatory Reusable UI Kit & Layout Architecture (`src/components/ui-kit.tsx`)
+* **Never Build Ad-Hoc Page Shells or Card Markup**: Every standalone full-page view rendered inside `<Layout>` (e.g., Settings, E2E Tests, Reports, and any future pages) MUST use `<PageShell>` from `src/components/ui-kit.tsx` (`.ui-page-shell` -> `.ui-page-inner` -> `.ui-page-header` + `.ui-page-stack`). Never place a raw flex-column container directly inside `.main-content` without `.ui-page-shell` (`height: calc(100vh - 52px); overflow-y: auto;`), because `.app-container` (`height: 100vh; overflow: hidden`) will flex-crush child cards.
+* **Standard Card & Table Primitives**: Always compose page sections using `<Card>`, `<CardBody>`, `<CardDrawer>`, `<CardTable>`, and `<CardEmptyState>` from `src/components/ui-kit.tsx`. Never invent page-specific card wrappers or table classes when `.settings-card` and `.settings-table` primitives apply.
+* **Unified Form Primitives & Controls**:
+  * Always structure forms using `<FormRow>` (`.form-row-2` 2-column responsive grid), `<FormField>` (`.form-group` + `.form-label` + optional `.form-label-hint`), and `<FormActions>` (`.settings-form-actions`) inside a `.ui-form-stack` container.
+  * Always use `.input` (or `.input-sm`) for text/password/URL inputs and `.select` for `<select>` dropdowns (`36px` unified height and custom SVG chevron). Never add duplicate or conflicting `.form-group`, `.form-label`, or `.form-select` overrides in `public/css/main.css` (uppercase compact `.form-label` styling is strictly scoped to `.request-panel .form-label`).
+  * Use `.method-badge` (`get`, `post`, `put`, `delete`, `patch`) for HTTP method pills and `.table-checkbox` for checkboxes.
+
 ---
 
 ## 4. Directory Structure Guidelines
 
 ```
 src/
-├── index.ts                # Hono server initialization & static route mounting
+├── index.tsx               # Hono server initialization & static route mounting
 ├── routes/                 # Hono controllers (HTTP input -> Service -> JSX Output)
-├── components/             # Pure Hono JSX presenter components
+├── components/             # Pure Hono JSX presenter components & ui-kit.tsx primitives
 ├── services/               # Core domain business logic & SOLID interfaces
-└── types/                  # Typed OpenAPI & domain interfaces
+├── db/                     # Drizzle ORM schema & SQLite client initialization
+├── mcp/                    # MCP server implementation & E2E testing tool handlers
+└── types/                  # Typed OpenAPI, MCP testing & domain interfaces
 storage/
 └── specs/                  # Local YAML spec storage
 ```

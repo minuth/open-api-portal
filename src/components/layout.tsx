@@ -54,7 +54,7 @@ export const Layout = ({
         <title>{title}</title>
         <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="alternate icon" href="/favicon.ico" />
-        <script src="/public/js/app-init.js"></script>
+        <script src="/public/js/app-init.js?v=2"></script>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link

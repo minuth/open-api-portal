@@ -1,6 +1,7 @@
 import { jsx } from 'hono/jsx'
 import { raw } from 'hono/html'
 import { marked } from 'marked'
+import sanitizeHtml from 'sanitize-html'
 
 // Configure marked with GFM and line breaks
 marked.setOptions({
@@ -21,11 +22,39 @@ marked.use({
   }
 })
 
-function sanitizeHtml(htmlStr: string): string {
-  return htmlStr
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-    .replace(/\bon\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/href\s*=\s*["']javascript:[^"']*["']/gi, 'href="#"')
+const SANITIZE_OPTIONS: sanitizeHtml.IOptions = {
+  allowedTags: [
+    'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+    'p', 'br', 'hr', 'blockquote',
+    'ul', 'ol', 'li',
+    'strong', 'em', 'del', 's', 'code', 'pre',
+    'a', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
+    'span', 'div'
+  ],
+  allowedAttributes: {
+    a: ['href', 'title', 'target', 'rel', 'class'],
+    code: ['class'],
+    pre: ['class'],
+    th: ['align'],
+    td: ['align']
+  },
+  allowedSchemes: ['http', 'https', 'mailto'],
+  allowedSchemesAppliedToAttributes: ['href'],
+  allowProtocolRelative: false,
+  disallowedTagsMode: 'discard'
+}
+
+function escapePlainText(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+export function sanitizeMarkdownHtml(htmlStr: string): string {
+  return sanitizeHtml(htmlStr, SANITIZE_OPTIONS)
 }
 
 export function renderMarkdown(content?: string | null, inline = false): string {
@@ -34,9 +63,9 @@ export function renderMarkdown(content?: string | null, inline = false): string 
     const rawHtml = inline
       ? (marked.parseInline(content) as string)
       : (marked.parse(content, { async: false }) as string)
-    return sanitizeHtml(rawHtml)
+    return sanitizeMarkdownHtml(rawHtml)
   } catch {
-    return content || ''
+    return escapePlainText(content)
   }
 }
 

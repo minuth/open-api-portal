@@ -11,6 +11,10 @@ import { authApp } from './routes/auth'
 import { usersApp } from './routes/users'
 import { settingsApp } from './routes/settings'
 import { shareApp } from './routes/share'
+import { mcpApp } from './routes/mcp'
+import { mcpTokensApp } from './routes/mcp-tokens'
+import { testsApp } from './routes/tests'
+import { historyApp } from './routes/history'
 import { initDatabase } from './db/client'
 import { userService } from './services/user-service'
 import { localStorageProvider, memoryStorageProvider, scmService } from './services/storage-instances'
@@ -56,11 +60,19 @@ app.use('/specs', requireAuth)
 app.use('/specs/*', requireAuth)
 app.use('/api/specs/*', requireAuth)
 app.use('/api/upload', requireAuth)
+app.use('/api/upload-url', requireAuth)
 app.use('/api/proxy', requireAuth)
+app.use('/api/history', requireAuth)
+app.use('/api/history/*', requireAuth)
 app.use('/api/scm/*', requireAuth)
 app.use('/api/users', requireAuth)
 app.use('/api/users/*', requireAuth)
 app.use('/api/share/*', requireAuth)
+app.use('/api/mcp-tokens', requireAuth)
+app.use('/api/mcp-tokens/*', requireAuth)
+app.use('/tests', requireAuth)
+app.use('/tests/*', requireAuth)
+app.use('/reports/*', requireAuth)
 
 // Mount Protected Controllers
 app.route('/', specsApp)
@@ -70,6 +82,10 @@ app.route('/', scmApp)
 app.route('/', usersApp)
 app.route('/', settingsApp)
 app.route('/', shareApp)
+app.route('/', mcpTokensApp)
+app.route('/', testsApp)
+app.route('/', historyApp)
+app.route('/', mcpApp)
 
 // Default Root Route
 app.get('/', requireAuth, async (c) => {

@@ -9,6 +9,7 @@ import { JoseSecurityExtension, EphemeralKeyInput, JoseTransformMeta, JoseRespon
 import { ActualRequestData } from '../types/openapi'
 import { buildAuthHeadersAndQuery } from '../utils/auth-metadata'
 import { ClientAuthConfig } from '../types/auth'
+import { requestHistoryService } from '../services/request-history-service'
 
 export const proxyApp = new Hono()
 const executorService = new ApiExecutorService()
@@ -189,6 +190,8 @@ proxyApp.post('/api/proxy', async (c) => {
     const baseUrl = ((bodyData['baseUrl'] as string) || '').trim()
     let pathTemplate = ((bodyData['pathTemplate'] as string) || '').trim()
     method = ((bodyData['method'] as string) || 'GET').trim()
+    const specId = ((bodyData['specId'] as string) || '').trim()
+    const endpointId = ((bodyData['endpointId'] as string) || '').trim()
     const rawBody = (bodyData['body'] as string) || undefined
     const explicitContentType = ((bodyData['contentType'] as string) || '').trim()
 
@@ -538,6 +541,33 @@ proxyApp.post('/api/proxy', async (c) => {
       headers: finalHeaders,
       body: finalBody
     })
+
+    // Record execution history for signed-in portal users
+    const currentUser = c.get('user')
+    if (currentUser && !currentUser.id.startsWith('ext_')) {
+      try {
+        requestHistoryService.recordExecution({
+          userId: currentUser.id,
+          specId,
+          endpointId,
+          method,
+          pathTemplate,
+          baseUrl,
+          targetUrl: actualRequest.url,
+          statusCode: result.statusCode,
+          statusText: result.statusText,
+          latencyMs: result.latencyMs,
+          pathParams: pathParamsMap,
+          queryParams,
+          requestHeaders: actualRequest.headers,
+          requestBody: rawBody,
+          responseHeaders: result.headers,
+          responseBody: result.body
+        })
+      } catch {
+        // History logging must never fail the proxy response
+      }
+    }
 
     // 5. Response Processing: Auto-Decryption & Verification
     let finalResult = result

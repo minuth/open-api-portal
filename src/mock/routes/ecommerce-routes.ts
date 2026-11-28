@@ -1,11 +1,30 @@
 import crypto from 'node:crypto'
-import { Hono } from 'hono'
+import { Context, Hono, Next } from 'hono'
+
+async function requireEcommerceAuth(c: Context, next: Next) {
+  const apiKey = (c.req.header('X-API-KEY') || c.req.header('x-api-key') || '').trim()
+  const authHeader = (c.req.header('Authorization') || c.req.header('authorization') || '').trim()
+  const hasBearer = authHeader.toLowerCase().startsWith('bearer ') && authHeader.slice(7).trim().length > 0
+
+  if (!apiKey && !hasBearer) {
+    return c.json(
+      {
+        error: 'UNAUTHORIZED',
+        message: 'Valid API Key in X-API-KEY or Bearer token required.',
+        code: 401
+      },
+      401
+    )
+  }
+
+  return next()
+}
 
 export function createEcommerceRoutes(): Hono {
   const router = new Hono()
 
   // 1. GET /api/v2/products
-  router.get('/api/v2/products', (c) => {
+  router.get('/api/v2/products', requireEcommerceAuth, (c) => {
     const category = c.req.query('category') || 'electronics'
     const limit = Math.min(Number(c.req.query('limit')) || 10, 50)
 
@@ -50,7 +69,7 @@ export function createEcommerceRoutes(): Hono {
   })
 
   // 2. POST /api/v2/products
-  router.post('/api/v2/products', async (c) => {
+  router.post('/api/v2/products', requireEcommerceAuth, async (c) => {
     let body: Record<string, unknown> = {}
     try {
       body = await c.req.json()
@@ -76,7 +95,7 @@ export function createEcommerceRoutes(): Hono {
   })
 
   // 3. GET /api/v2/products/:productId
-  router.get('/api/v2/products/:productId', (c) => {
+  router.get('/api/v2/products/:productId', requireEcommerceAuth, (c) => {
     const productId = c.req.param('productId')
     return c.json({
       id: productId,
@@ -92,7 +111,7 @@ export function createEcommerceRoutes(): Hono {
   })
 
   // 4. PUT /api/v2/products/:productId
-  router.put('/api/v2/products/:productId', async (c) => {
+  router.put('/api/v2/products/:productId', requireEcommerceAuth, async (c) => {
     const productId = c.req.param('productId')
     let body: Record<string, unknown> = {}
     try {
@@ -115,13 +134,13 @@ export function createEcommerceRoutes(): Hono {
   })
 
   // 5. DELETE /api/v2/products/:productId
-  router.delete('/api/v2/products/:productId', (c) => {
+  router.delete('/api/v2/products/:productId', requireEcommerceAuth, (c) => {
     const productId = c.req.param('productId')
     return c.json({ deleted: true, productId })
   })
 
   // 6. GET /api/v2/orders
-  router.get('/api/v2/orders', (c) => {
+  router.get('/api/v2/orders', requireEcommerceAuth, (c) => {
     const status = c.req.query('status') || 'processing'
     return c.json({
       count: 1,
@@ -147,7 +166,7 @@ export function createEcommerceRoutes(): Hono {
   })
 
   // 7. POST /api/v2/orders
-  router.post('/api/v2/orders', async (c) => {
+  router.post('/api/v2/orders', requireEcommerceAuth, async (c) => {
     let body: Record<string, unknown> = {}
     try {
       body = await c.req.json()
@@ -173,7 +192,7 @@ export function createEcommerceRoutes(): Hono {
   })
 
   // 8. GET /api/v2/orders/:orderId
-  router.get('/api/v2/orders/:orderId', (c) => {
+  router.get('/api/v2/orders/:orderId', requireEcommerceAuth, (c) => {
     const orderId = c.req.param('orderId')
     return c.json({
       id: orderId,
@@ -194,7 +213,7 @@ export function createEcommerceRoutes(): Hono {
   })
 
   // 9. GET /api/v2/inventory/:sku
-  router.get('/api/v2/inventory/:sku', (c) => {
+  router.get('/api/v2/inventory/:sku', requireEcommerceAuth, (c) => {
     const sku = c.req.param('sku')
     return c.json({
       sku,

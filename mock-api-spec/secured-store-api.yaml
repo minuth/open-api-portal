@@ -1,0 +1,319 @@
+openapi: 3.0.3
+info:
+  title: Secured Store & Input Playground API
+  version: 1.0.0
+  description: |
+    Clean demo API for testing standard authentication schemes, UI input formats, multipart upload, and E2E CRUD chaining.
+
+    ### Demo Credentials (any valid scheme below works; `invalid` triggers 401):
+    - **Bearer Token**: `Authorization: Bearer demo-bearer-token`
+    - **API Key**: `X-API-KEY: demo-api-key`
+    - **Basic Auth**: Username `admin` / Password `password123`
+servers:
+  - url: http://localhost:3000
+    description: Local Portal Mock Server
+
+security:
+  - BearerAuth: []
+  - ApiKeyAuth: []
+  - BasicAuth: []
+
+tags:
+  - name: Public
+    description: Endpoints overriding global security with empty requirement
+  - name: Products
+    description: Auth-protected stateful store products CRUD
+  - name: Input Playground
+    description: Multipart upload and multi-format body parser endpoints
+
+paths:
+  /api/store/public-info:
+    get:
+      tags:
+        - Public
+      summary: Public Store Info (No Auth Override)
+      description: 'Explicitly sets security: [] to stay publicly accessible without credentials.'
+      operationId: getPublicStoreInfo
+      security: []
+      responses:
+        '200':
+          description: Public store metadata
+
+  /api/store/products:
+    get:
+      tags:
+        - Products
+      summary: List Store Products
+      description: Requires Bearer, API Key, or Basic credentials. Supports query filters and optional currency header.
+      operationId: listStoreProducts
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [hardware, software, accessories]
+        - name: inStock
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: X-Store-Currency
+          in: header
+          required: false
+          description: Optional display currency header override (e.g. EUR, GBP)
+          schema:
+            type: string
+            default: USD
+            example: USD
+      responses:
+        '200':
+          description: Filtered products list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, items]
+                properties:
+                  total:
+                    type: integer
+                  authMethod:
+                    type: string
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StoreProduct'
+        '401':
+          description: Missing or invalid credentials
+
+    post:
+      tags:
+        - Products
+      summary: Create Store Product
+      description: Creates a product in memory. Supports JSON or URL-encoded form body.
+      operationId: createStoreProduct
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateStoreProductInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CreateStoreProductInput'
+      responses:
+        '201':
+          description: Product created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreProduct'
+        '400':
+          description: Missing required product name
+        '401':
+          description: Unauthorized
+
+  /api/store/products/{id}:
+    get:
+      tags:
+        - Products
+      summary: Get Product by ID
+      description: Fetches a product by ID (`prod_1`, `prod_2`, `prod_3`, or newly created ID).
+      operationId: getStoreProduct
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            default: prod_1
+            example: prod_1
+      responses:
+        '200':
+          description: Product details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreProduct'
+        '401':
+          description: Unauthorized
+        '404':
+          description: Product not found
+
+    delete:
+      tags:
+        - Products
+      summary: Delete Product by ID
+      description: Removes a product from in-memory catalog.
+      operationId: deleteStoreProduct
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            default: prod_1
+            example: prod_1
+      responses:
+        '200':
+          description: Product deleted
+        '401':
+          description: Unauthorized
+        '404':
+          description: Product not found
+
+  /api/store/upload:
+    post:
+      tags:
+        - Input Playground
+      summary: Multipart File & Metadata Upload
+      description: Tests `multipart/form-data` binary file picker + text fields behind authentication.
+      operationId: uploadStoreAttachment
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+                - title
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: File attachment to upload
+                title:
+                  type: string
+                  default: Product Spec Sheet
+                  example: Product Spec Sheet
+                notes:
+                  type: string
+                  example: Optional upload notes
+      responses:
+        '201':
+          description: File uploaded successfully
+        '400':
+          description: Missing file field
+        '401':
+          description: Unauthorized
+
+  /api/store/echo:
+    post:
+      tags:
+        - Input Playground
+      summary: Multi-Format Input Echo
+      description: |
+        Accepts JSON, URL-encoded form, XML, or plain text behind auth to verify content-type switching and payload parsing.
+      operationId: echoStoreInput
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - message
+              properties:
+                message:
+                  type: string
+                  example: Hello Secured Store
+                quantity:
+                  type: integer
+                  example: 2
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+                - message
+              properties:
+                message:
+                  type: string
+                  default: Hello Form Store
+                quantity:
+                  type: integer
+                  default: 2
+          application/xml:
+            example: '<echo><message>Hello XML Store</message><quantity>2</quantity></echo>'
+            schema:
+              type: string
+          text/plain:
+            example: 'Hello plain text store payload'
+            schema:
+              type: string
+      responses:
+        '200':
+          description: Echoed payload with detected content type and auth method
+        '401':
+          description: Unauthorized
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: Use demo token `demo-bearer-token`
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-KEY
+      description: Use demo key `demo-api-key`
+    BasicAuth:
+      type: http
+      scheme: basic
+      description: Use demo credentials `admin` / `password123`
+
+  schemas:
+    CreateStoreProductInput:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          default: Wireless Mouse
+          example: Wireless Mouse
+        category:
+          type: string
+          enum: [hardware, software, accessories]
+          default: hardware
+          example: hardware
+        price:
+          type: number
+          default: 39.99
+          example: 39.99
+        currency:
+          type: string
+          default: USD
+          example: USD
+        inStock:
+          type: boolean
+          default: true
+          example: true
+
+    StoreProduct:
+      type: object
+      required: [id, name, category, price, currency, inStock, createdAt]
+      properties:
+        id:
+          type: string
+          example: prod_1
+        name:
+          type: string
+          example: Mechanical Keycap Set
+        category:
+          type: string
+          enum: [hardware, software, accessories]
+          example: hardware
+        price:
+          type: number
+          example: 49.5
+        currency:
+          type: string
+          example: USD
+        inStock:
+          type: boolean
+          example: true
+        createdAt:
+          type: string
+          example: '2026-10-01T08:00:00Z'

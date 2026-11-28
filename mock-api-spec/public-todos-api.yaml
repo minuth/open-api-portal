@@ -1,0 +1,209 @@
+openapi: 3.0.3
+info:
+  title: Public Todo & Notes API
+  version: 1.0.0
+  description: |
+    Simple, zero-authentication REST API for CRUD, query filtering, and E2E multi-step chaining.
+
+    ### Highlights:
+    - **No Auth Required**: Execute any endpoint immediately.
+    - **Zero-Input Check**: `GET /api/todos/ping` requires no params, headers, or body.
+    - **E2E Chaining**: Create a todo with `POST /api/todos`, capture `$.id`, then read or delete it via `/api/todos/{id}`.
+servers:
+  - url: http://localhost:3000
+    description: Local Portal Mock Server
+
+tags:
+  - name: Health
+    description: Zero-input health ping endpoint
+  - name: Todos
+    description: In-memory Todo CRUD operations
+
+paths:
+  /api/todos/ping:
+    get:
+      tags:
+        - Health
+      summary: Ping Todo Service
+      description: Zero-input connectivity check returning pong and timestamp.
+      operationId: pingTodos
+      responses:
+        '200':
+          description: Service responds cleanly
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: pong
+                  timestamp:
+                    type: string
+                    example: '2026-10-17T14:00:00Z'
+
+  /api/todos:
+    get:
+      tags:
+        - Todos
+      summary: List Todos
+      description: Retrieve todos with optional query filters for completion status, priority, and text search.
+      operationId: listTodos
+      parameters:
+        - name: completed
+          in: query
+          required: false
+          description: Filter by completion state
+          schema:
+            type: boolean
+        - name: priority
+          in: query
+          required: false
+          description: Filter by priority level
+          schema:
+            type: string
+            enum: [low, medium, high]
+        - name: search
+          in: query
+          required: false
+          description: Case-insensitive title substring filter
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Todo list returned
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, items]
+                properties:
+                  total:
+                    type: integer
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TodoItem'
+
+    post:
+      tags:
+        - Todos
+      summary: Create Todo
+      description: Creates a new todo item in memory. Accepts JSON or URL-encoded form body.
+      operationId: createTodo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTodoInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CreateTodoInput'
+      responses:
+        '201':
+          description: Todo item created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TodoItem'
+        '400':
+          description: Missing required title
+
+  /api/todos/{id}:
+    get:
+      tags:
+        - Todos
+      summary: Get Todo by ID
+      description: Fetches a single todo item by ID (default seed `todo_1`, `todo_2`, `todo_3`).
+      operationId: getTodoById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            default: todo_1
+            example: todo_1
+      responses:
+        '200':
+          description: Todo found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TodoItem'
+        '404':
+          description: Todo not found
+
+    delete:
+      tags:
+        - Todos
+      summary: Delete Todo
+      description: Deletes a todo item from in-memory store.
+      operationId: deleteTodo
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            default: todo_1
+            example: todo_1
+      responses:
+        '200':
+          description: Todo deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted:
+                    type: boolean
+                    example: true
+                  id:
+                    type: string
+                    example: todo_1
+        '404':
+          description: Todo not found
+
+components:
+  schemas:
+    CreateTodoInput:
+      type: object
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          default: Review OpenAPI test report
+          example: Review OpenAPI test report
+        priority:
+          type: string
+          enum: [low, medium, high]
+          default: medium
+          example: high
+        completed:
+          type: boolean
+          default: false
+          example: false
+
+    TodoItem:
+      type: object
+      required: [id, title, priority, completed, createdAt]
+      properties:
+        id:
+          type: string
+          example: todo_1
+        title:
+          type: string
+          example: Inspect OpenAPI request input parsing
+        priority:
+          type: string
+          enum: [low, medium, high]
+          example: high
+        completed:
+          type: boolean
+          example: false
+        createdAt:
+          type: string
+          example: '2026-10-01T09:00:00Z'

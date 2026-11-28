@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
+import * as yaml from 'js-yaml'
 import {
   IStorageProvider,
   ISpecParser,
@@ -26,18 +27,40 @@ export class LocalStorageProvider implements IStorageProvider {
     }
   }
 
+  private resolveSafeSpecPath(specId: string): string {
+    const trimmed = specId.trim()
+    if (!trimmed || !/^[a-zA-Z0-9._-]+$/.test(trimmed) || trimmed.includes('..')) {
+      throw new StorageError(`Invalid specification identifier '${specId}'.`)
+    }
+
+    const filePath = path.resolve(this.storageDir, `${trimmed}.yaml`)
+    if (!filePath.startsWith(this.storageDir + path.sep)) {
+      throw new StorageError(`Path traversal detected for specification '${specId}'.`)
+    }
+    return filePath
+  }
+
   public async saveSpec(filename: string, yamlContent: string, _userId?: string): Promise<OpenApiDocument> {
     await this.ensureDirectory()
-    const sanitizedFilename = filename.endsWith('.yaml') || filename.endsWith('.yml')
-      ? filename
-      : `${filename}.yaml`
+    const baseName = path.basename(filename.trim())
+    const specId = baseName.replace(/\.(yaml|yml|json)$/i, '') || 'uploaded-spec'
+    const sanitizedFilename = `${specId}.yaml`
+    const filePath = this.resolveSafeSpecPath(specId)
 
-    const specId = sanitizedFilename.replace(/\.(yaml|yml)$/i, '')
-    const doc = await this.parser.parseYaml(yamlContent, specId, filename)
+    let normalizedYaml = yamlContent
+    if (yamlContent.trim().startsWith('{')) {
+      try {
+        const parsedJson = JSON.parse(yamlContent) as unknown
+        normalizedYaml = yaml.dump(parsedJson, { noRefs: true })
+      } catch {
+        // Fall through to parser which will report a clear syntax error
+      }
+    }
 
-    const filePath = path.join(this.storageDir, `${specId}.yaml`)
+    const doc = await this.parser.parseYaml(normalizedYaml, specId, sanitizedFilename)
+
     try {
-      await fs.writeFile(filePath, yamlContent, 'utf-8')
+      await fs.writeFile(filePath, normalizedYaml, 'utf-8')
     } catch (err: unknown) {
       throw new StorageError(`Failed to save spec to file: ${String(err)}`)
     }
@@ -47,7 +70,12 @@ export class LocalStorageProvider implements IStorageProvider {
 
   public async getSpec(id: string, _userId?: string): Promise<OpenApiDocument | null> {
     await this.ensureDirectory()
-    const filePath = path.join(this.storageDir, `${id}.yaml`)
+    let filePath: string
+    try {
+      filePath = this.resolveSafeSpecPath(id)
+    } catch {
+      return null
+    }
     try {
       const yamlContent = await fs.readFile(filePath, 'utf-8')
       return await this.parser.parseYaml(yamlContent, id)
@@ -88,7 +116,12 @@ export class LocalStorageProvider implements IStorageProvider {
 
   public async deleteSpec(id: string, _userId?: string): Promise<boolean> {
     await this.ensureDirectory()
-    const filePath = path.join(this.storageDir, `${id}.yaml`)
+    let filePath: string
+    try {
+      filePath = this.resolveSafeSpecPath(id)
+    } catch {
+      return false
+    }
     try {
       await fs.unlink(filePath)
       return true

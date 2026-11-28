@@ -1,5 +1,5 @@
 import crypto from 'node:crypto'
-import { eq, and, gt } from 'drizzle-orm'
+import { eq, and, gt, lte } from 'drizzle-orm'
 import { db } from '../db/client'
 import { sessions, UserRecord, SessionRecord } from '../db/schema'
 import { userService } from './user-service'
@@ -55,6 +55,17 @@ export class AuthService {
     if (sessionId) {
       db.delete(sessions).where(eq(sessions.id, sessionId)).run()
     }
+  }
+
+  public revokeAllUserSessions(userId: string): void {
+    if (userId) {
+      db.delete(sessions).where(eq(sessions.userId, userId)).run()
+    }
+  }
+
+  public pruneExpiredSessions(): void {
+    const nowIso = new Date().toISOString()
+    db.delete(sessions).where(lte(sessions.expiresAt, nowIso)).run()
   }
 }
 

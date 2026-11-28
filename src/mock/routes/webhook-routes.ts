@@ -1,11 +1,28 @@
 import crypto from 'node:crypto'
-import { Hono } from 'hono'
+import { Context, Hono, Next } from 'hono'
+
+async function requireWebhookAuth(c: Context, next: Next) {
+  const authHeader = (c.req.header('Authorization') || c.req.header('authorization') || '').trim()
+  const hasBearer = authHeader.toLowerCase().startsWith('bearer ') && authHeader.slice(7).trim().length > 0
+
+  if (!hasBearer) {
+    return c.json(
+      {
+        error: 'UNAUTHORIZED',
+        message: "Missing or invalid authentication credentials. Provide 'Authorization: Bearer <token>' header."
+      },
+      401
+    )
+  }
+
+  return next()
+}
 
 export function createWebhookRoutes(): Hono {
   const router = new Hono()
 
   // 1. GET /api/v1/webhooks/subscriptions
-  router.get('/api/v1/webhooks/subscriptions', (c) => {
+  router.get('/api/v1/webhooks/subscriptions', requireWebhookAuth, (c) => {
     return c.json({
       count: 2,
       subscriptions: [
@@ -30,7 +47,7 @@ export function createWebhookRoutes(): Hono {
   })
 
   // 2. POST /api/v1/webhooks/subscriptions
-  router.post('/api/v1/webhooks/subscriptions', async (c) => {
+  router.post('/api/v1/webhooks/subscriptions', requireWebhookAuth, async (c) => {
     let body: Record<string, unknown> = {}
     try {
       body = await c.req.json()
@@ -53,13 +70,13 @@ export function createWebhookRoutes(): Hono {
   })
 
   // 3. DELETE /api/v1/webhooks/subscriptions/:subscriptionId
-  router.delete('/api/v1/webhooks/subscriptions/:subscriptionId', (c) => {
+  router.delete('/api/v1/webhooks/subscriptions/:subscriptionId', requireWebhookAuth, (c) => {
     const subscriptionId = c.req.param('subscriptionId')
     return c.json({ deleted: true, subscriptionId })
   })
 
   // 4. POST /api/v1/webhooks/test-ping
-  router.post('/api/v1/webhooks/test-ping', async (c) => {
+  router.post('/api/v1/webhooks/test-ping', requireWebhookAuth, async (c) => {
     let body: Record<string, unknown> = {}
     try {
       body = await c.req.json()
@@ -90,7 +107,7 @@ export function createWebhookRoutes(): Hono {
   })
 
   // 5. GET /api/v1/webhooks/deliveries
-  router.get('/api/v1/webhooks/deliveries', (c) => {
+  router.get('/api/v1/webhooks/deliveries', requireWebhookAuth, (c) => {
     return c.json({
       total: 3,
       deliveries: [

@@ -7,16 +7,25 @@ import { StorageError } from '../types/errors'
 export class UserService {
   public hashPassword(password: string): string {
     const salt = crypto.randomBytes(16).toString('hex')
-    const hash = crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512').toString('hex')
-    return `${salt}:${hash}`
+    const hash = crypto.scryptSync(password, salt, 64).toString('hex')
+    return `scrypt:${salt}:${hash}`
   }
 
   public verifyPassword(password: string, storedHash: string): boolean {
     const parts = storedHash.split(':')
+    if (parts.length === 3 && parts[0] === 'scrypt') {
+      const [, salt, originalHash] = parts
+      const derived = crypto.scryptSync(password, salt, 64)
+      const originalBuf = Buffer.from(originalHash, 'hex')
+      return derived.length === originalBuf.length && crypto.timingSafeEqual(derived, originalBuf)
+    }
+
+    // Legacy PBKDF2 format ("salt:hash") kept for backward compatibility with existing DB records
     if (parts.length !== 2) return false
     const [salt, originalHash] = parts
-    const hash = crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512').toString('hex')
-    return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(originalHash, 'hex'))
+    const derived = crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512')
+    const originalBuf = Buffer.from(originalHash, 'hex')
+    return derived.length === originalBuf.length && crypto.timingSafeEqual(derived, originalBuf)
   }
 
   public createUser(input: {

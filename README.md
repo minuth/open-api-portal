@@ -256,6 +256,8 @@ INITIAL_ADMIN_PASSWORD=admin123
 ENABLE_MOCK_API=true
 ```
 
+> **Note on Proxy & SSRF Policy**: By default, `/api/proxy` and URL import block requests to `localhost`, loopback (`127.0.0.1`, `::1`), private LAN (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`), and cloud metadata IPs (`169.254.169.254`). When running locally against `localhost` or the companion mock server, sign in as an **Admin** and enable **Allow Localhost & Private Network Targets** under **Settings → Security → Proxy & SSRF Policy**.
+
 ### Installation & Run
 
 1. Install dependencies:

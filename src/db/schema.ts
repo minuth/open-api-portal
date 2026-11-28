@@ -54,6 +54,82 @@ export const sharedLinks = sqliteTable('shared_links', {
   alias: text('alias').unique()
 })
 
+export const mcpTokens = sqliteTable('mcp_tokens', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  tokenPrefix: text('token_prefix').notNull(),
+  lastUsedAt: text('last_used_at'),
+  createdAt: text('created_at').notNull()
+})
+
+export const testProfiles = sqliteTable('test_profiles', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  specId: text('spec_id').notNull(),
+  baseUrl: text('base_url').notNull(),
+  encryptedAuthConfig: text('encrypted_auth_config').notNull(),
+  allowedEndpointsJson: text('allowed_endpoints_json').notNull(),
+  mcpEnabled: integer('mcp_enabled').notNull().default(1),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+})
+
+export const testRuns = sqliteTable('test_runs', {
+  id: text('id').primaryKey(),
+  profileId: text('profile_id').notNull().references(() => testProfiles.id, { onDelete: 'cascade' }),
+  suiteId: text('suite_id').references(() => testSuites.id, { onDelete: 'set null' }),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  triggeredBy: text('triggered_by').notNull(), // 'mcp' | 'ui'
+  scenariosJson: text('scenarios_json').notNull(),
+  resultsJson: text('results_json').notNull(),
+  passedCount: integer('passed_count').notNull().default(0),
+  failedCount: integer('failed_count').notNull().default(0),
+  durationMs: integer('duration_ms').notNull().default(0),
+  createdAt: text('created_at').notNull()
+})
+
+export const testSuites = sqliteTable('test_suites', {
+  id: text('id').primaryKey(),
+  profileId: text('profile_id').notNull().references(() => testProfiles.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  mode: text('mode').notNull().default('manual'), // 'manual' | 'mcp'
+  allowedEndpointsJson: text('allowed_endpoints_json').notNull().default('[]'),
+  scenariosJson: text('scenarios_json').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+})
+
+export const requestHistory = sqliteTable('request_history', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  specId: text('spec_id').notNull().default(''),
+  endpointId: text('endpoint_id').notNull().default(''),
+  method: text('method').notNull(),
+  pathTemplate: text('path_template').notNull(),
+  baseUrl: text('base_url').notNull(),
+  targetUrl: text('target_url').notNull(),
+  statusCode: integer('status_code').notNull(),
+  statusText: text('status_text').notNull(),
+  latencyMs: integer('latency_ms').notNull().default(0),
+  pathParamsJson: text('path_params_json').notNull().default('{}'),
+  queryParamsJson: text('query_params_json').notNull().default('{}'),
+  requestHeadersJson: text('request_headers_json').notNull().default('{}'),
+  requestBody: text('request_body').notNull().default(''),
+  responseHeadersJson: text('response_headers_json').notNull().default('{}'),
+  responseBody: text('response_body').notNull().default(''),
+  createdAt: text('created_at').notNull()
+})
+
+export const portalSettings = sqliteTable('portal_settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: text('updated_at').notNull()
+})
+
 export type UserRole = 'admin' | 'editor' | 'viewer'
 
 export type GitTokenRecord = typeof gitTokens.$inferSelect
@@ -70,4 +146,19 @@ export type NewSessionRecord = typeof sessions.$inferInsert
 
 export type SharedLinkRecord = typeof sharedLinks.$inferSelect
 export type NewSharedLinkRecord = typeof sharedLinks.$inferInsert
+
+export type McpTokenRecord = typeof mcpTokens.$inferSelect
+export type NewMcpTokenRecord = typeof mcpTokens.$inferInsert
+
+export type TestProfileRecord = typeof testProfiles.$inferSelect
+export type NewTestProfileRecord = typeof testProfiles.$inferInsert
+
+export type TestRunRecord = typeof testRuns.$inferSelect
+export type NewTestRunRecord = typeof testRuns.$inferInsert
+
+export type TestSuiteRecord = typeof testSuites.$inferSelect
+export type NewTestSuiteRecord = typeof testSuites.$inferInsert
+
+export type RequestHistoryRecord = typeof requestHistory.$inferSelect
+export type NewRequestHistoryRecord = typeof requestHistory.$inferInsert
 

@@ -48,8 +48,18 @@ export const UploadModal = ({ tokens = [], user }: UploadModalProps) => {
             x-bind:class="activeTab === 'local' ? 'active' : ''"
             x-on:click="activeTab = 'local'"
           >
-            <IconFile />
-            Local File Upload
+            <IconFile width={14} height={14} />
+            <span>File Upload</span>
+          </button>
+
+          <button
+            type="button"
+            class="modal-tab-btn"
+            x-bind:class="activeTab === 'url' ? 'active' : ''"
+            x-on:click="activeTab = 'url'"
+          >
+            <IconUpload width={14} height={14} />
+            <span>From URL</span>
           </button>
 
           {!isViewer && (
@@ -59,8 +69,8 @@ export const UploadModal = ({ tokens = [], user }: UploadModalProps) => {
               x-bind:class="activeTab === 'scm' ? 'active' : ''"
               x-on:click="activeTab = 'scm'"
             >
-              <IconGit />
-              GitHub / GitLab SCM
+              <IconGit width={14} height={14} />
+              <span>Git SCM</span>
             </button>
           )}
         </div>
@@ -78,12 +88,12 @@ export const UploadModal = ({ tokens = [], user }: UploadModalProps) => {
           >
             <div class="form-group">
               <label class="form-label">
-                Select OpenAPI Spec File (.yaml, .yml)
+                Select OpenAPI Spec File (.yaml, .yml, .json)
               </label>
               <input
                 type="file"
                 name="specFile"
-                accept=".yaml,.yml"
+                accept=".yaml,.yml,.json"
                 required
                 class="input file-input"
               />
@@ -105,7 +115,7 @@ export const UploadModal = ({ tokens = [], user }: UploadModalProps) => {
                       class="radio-input"
                     />
                     <div>
-                      <div class="radio-option-heading">1. Save to Project</div>
+                      <div class="radio-option-heading">Save to Project</div>
                       <div class="radio-option-sub">
                         Saves the YAML file permanently into <code>./storage/specs/</code> (shared with all portal users).
                       </div>
@@ -120,7 +130,7 @@ export const UploadModal = ({ tokens = [], user }: UploadModalProps) => {
                       class="radio-input"
                     />
                     <div>
-                      <div class="radio-option-heading">2. View Only (Sandbox)</div>
+                      <div class="radio-option-heading">View Only (Sandbox)</div>
                       <div class="radio-option-sub">
                         Tests the API specification in private session memory.
                       </div>
@@ -160,6 +170,92 @@ export const UploadModal = ({ tokens = [], user }: UploadModalProps) => {
                 <span class="htmx-indicator btn-spinner" aria-hidden="true"></span>
                 <span class="btn-label-idle">Process Spec</span>
                 <span class="htmx-indicator btn-label-loading">Processing…</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        {/* Tab 2: Remote URL Import Form */}
+        <div x-show="activeTab === 'url'" x-cloak>
+          <form
+            hx-post="/api/upload-url"
+            hx-target="#app-main"
+            hx-swap="innerHTML"
+            hx-indicator="#url-submit-btn"
+            hx-disabled-elt="#url-submit-btn"
+            {...{ 'hx-on::after-request': 'openUploadModal = false' }}
+          >
+            <div class="form-group">
+              <label class="form-label">OpenAPI Specification URL (JSON or YAML)</label>
+              <input
+                type="url"
+                name="specUrl"
+                required
+                placeholder="https://petstore3.swagger.io/api/v3/openapi.json"
+                class="input"
+              />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Spec Name (Optional)</label>
+              <input
+                type="text"
+                name="filename"
+                placeholder="petstore-v3"
+                class="input"
+              />
+            </div>
+
+            <div class="upload-options-card">
+              <div class="upload-options-title">Storage Mode</div>
+              {!isViewer ? (
+                <>
+                  <label class="radio-option-item">
+                    <input type="radio" name="mode" value="save" checked class="radio-input" />
+                    <div>
+                      <div class="radio-option-heading">Save to Project</div>
+                      <div class="radio-option-sub">
+                        Saves the converted YAML file permanently into <code>./storage/specs/</code>.
+                      </div>
+                    </div>
+                  </label>
+                  <label class="radio-option-item">
+                    <input type="radio" name="mode" value="view" class="radio-input" />
+                    <div>
+                      <div class="radio-option-heading">View Only (Sandbox)</div>
+                      <div class="radio-option-sub">
+                        Tests the API specification in private session memory.
+                      </div>
+                    </div>
+                  </label>
+                </>
+              ) : (
+                <label class="radio-option-item active">
+                  <input type="radio" name="mode" value="view" checked class="radio-input" />
+                  <div>
+                    <div class="radio-option-heading flex-center-gap">
+                      <IconLock width={14} height={14} /> Private User Sandbox
+                    </div>
+                    <div class="radio-option-sub">
+                      Stored in your private Sandbox session only.
+                    </div>
+                  </div>
+                </label>
+              )}
+            </div>
+
+            <div class="modal-footer">
+              <button
+                type="button"
+                class="btn btn-secondary"
+                x-on:click="openUploadModal = false"
+              >
+                <span>Cancel</span>
+              </button>
+              <button type="submit" id="url-submit-btn" class="btn btn-primary">
+                <span class="htmx-indicator btn-spinner" aria-hidden="true"></span>
+                <span class="btn-label-idle">Import URL</span>
+                <span class="htmx-indicator btn-label-loading">Importing…</span>
               </button>
             </div>
           </form>
@@ -272,7 +368,7 @@ export const UploadModal = ({ tokens = [], user }: UploadModalProps) => {
                 </button>
                 <button type="submit" id="scm-submit-btn" class="btn btn-primary">
                   <span class="htmx-indicator btn-spinner" aria-hidden="true"></span>
-                  <span class="btn-label-idle">Import &amp; Sync from SCM</span>
+                  <span class="btn-label-idle">Import &amp; Sync</span>
                   <span class="htmx-indicator btn-label-loading">Importing…</span>
                 </button>
               </div>

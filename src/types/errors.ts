@@ -33,6 +33,12 @@ export class ProxyTimeoutError extends DomainError {
   }
 }
 
+export class SsrfBlockedError extends DomainError {
+  constructor(message: string) {
+    super(`Blocked proxy target: ${message}`, 403)
+  }
+}
+
 export class JoseCryptoError extends DomainError {
   constructor(message: string) {
     super(`JOSE Cryptography Error: ${message}`, 400)

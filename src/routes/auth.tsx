@@ -9,6 +9,14 @@ import { SESSION_COOKIE_NAME, requireAuth } from '../utils/auth-middleware'
 
 export const authApp = new Hono()
 
+function isHttpsRequest(c: { req: { header: (name: string) => string | undefined; url: string } }): boolean {
+  const proto = c.req.header('x-forwarded-proto')
+  if (proto) {
+    return proto.split(',')[0].trim().toLowerCase() === 'https'
+  }
+  return c.req.url.startsWith('https://')
+}
+
 authApp.get('/login', (c) => {
   const currentUser = c.get('user')
   if (currentUser) {
@@ -31,11 +39,13 @@ authApp.post('/api/login', async (c) => {
     return c.html(<LoginPage error="Invalid username or password." />, 401)
   }
 
+  authService.pruneExpiredSessions()
   const session = authService.createSession(user.id)
   setCookie(c, SESSION_COOKIE_NAME, session.id, {
     path: '/',
     httpOnly: true,
     sameSite: 'Lax',
+    secure: isHttpsRequest(c),
     expires: new Date(session.expiresAt)
   })
 
@@ -106,6 +116,15 @@ authApp.post('/api/auth/change-password', requireAuth, async (c) => {
     }
 
     userService.updatePassword(currentUser.id, currentPassword, newPassword)
+    authService.revokeAllUserSessions(currentUser.id)
+    const freshSession = authService.createSession(currentUser.id)
+    setCookie(c, SESSION_COOKIE_NAME, freshSession.id, {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'Lax',
+      secure: isHttpsRequest(c),
+      expires: new Date(freshSession.expiresAt)
+    })
 
     return c.html(
       <div class="alert-success" role="alert">

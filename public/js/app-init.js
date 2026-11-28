@@ -373,4 +373,193 @@ window.saveSpecAuth = function (specId, authData) {
   } catch (e) {}
 }
 
+window.getSpecCustomServers = function (specId) {
+  if (!specId) return []
+  try {
+    var raw = localStorage.getItem('portal_servers_' + specId)
+    var parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch (e) {
+    return []
+  }
+}
+
+window.saveSpecCustomServers = function (specId, servers) {
+  if (!specId) return
+  try {
+    localStorage.setItem('portal_servers_' + specId, JSON.stringify(servers || []))
+  } catch (e) {}
+}
+
+window.getSpecSelectedServer = function (specId) {
+  if (!specId) return ''
+  try {
+    return localStorage.getItem('portal_selected_server_' + specId) || ''
+  } catch (e) {
+    return ''
+  }
+}
+
+window.setSpecSelectedServer = function (specId, url) {
+  if (!specId) return
+  try {
+    if (!url) {
+      localStorage.removeItem('portal_selected_server_' + specId)
+    } else {
+      localStorage.setItem('portal_selected_server_' + specId, url)
+    }
+  } catch (e) {}
+}
+
+window.buildPlaygroundSnippet = function (format, state) {
+  var method = (state.method || 'GET').toUpperCase()
+  var fullUrl = state.fullUrl || ''
+  var headers = {}
+
+  if (Array.isArray(state.headers)) {
+    state.headers.forEach(function (h) {
+      if (h && h.enabled !== false && h.key && h.key.trim()) {
+        headers[h.key.trim()] = h.value !== undefined ? String(h.value) : ''
+      }
+    })
+  }
+
+  var auth = state.auth
+  if (auth) {
+    if ((auth.type === 'bearer' || auth.type === 'oauth2' || auth.type === 'openIdConnect') && auth.token) {
+      headers['Authorization'] = (auth.bearerPrefix || 'Bearer') + ' ' + auth.token
+    } else if (auth.type === 'apiKey' && auth.apiKeyPlacement !== 'query' && auth.apiKeyName && auth.apiKeyValue) {
+      headers[auth.apiKeyName] = auth.apiKeyValue
+    } else if (auth.type === 'basic' && (auth.username || auth.password)) {
+      headers['Authorization'] = 'Basic ' + btoa((auth.username || '') + ':' + (auth.password || ''))
+    }
+  }
+
+  var isPayloadMethod = ['POST', 'PUT', 'PATCH'].indexOf(method) !== -1
+  var body = isPayloadMethod && state.body ? state.body : undefined
+  if (body && !headers['Content-Type'] && !headers['content-type'] && state.contentType) {
+    headers['Content-Type'] = state.contentType
+  }
+
+  if (format === 'fetch') {
+    var fetchOpts = { method: method }
+    if (Object.keys(headers).length > 0) fetchOpts.headers = headers
+    if (body !== undefined) fetchOpts.body = body
+    return (
+      'const response = await fetch(' +
+      JSON.stringify(fullUrl) +
+      ', ' +
+      JSON.stringify(fetchOpts, null, 2) +
+      ');\nconst data = await response.text();\nconsole.log(response.status, data);'
+    )
+  }
+
+  if (format === 'axios') {
+    var axiosCfg = { method: method.toLowerCase(), url: fullUrl }
+    if (Object.keys(headers).length > 0) axiosCfg.headers = headers
+    if (body !== undefined) {
+      try {
+        axiosCfg.data = JSON.parse(body)
+      } catch (e) {
+        axiosCfg.data = body
+      }
+    }
+    return (
+      "import axios from 'axios';\n\nconst { status, data } = await axios.request(" +
+      JSON.stringify(axiosCfg, null, 2) +
+      ');\nconsole.log(status, data);'
+    )
+  }
+
+  var curl = 'curl -X ' + method + " '" + fullUrl + "'"
+  Object.keys(headers).forEach(function (k) {
+    var escaped = String(headers[k]).replace(/'/g, "'\\''")
+    curl += " \\\n  -H '" + k + ': ' + escaped + "'"
+  })
+  if (body !== undefined) {
+    curl += " \\\n  --data-raw '" + String(body).replace(/'/g, "'\\''") + "'"
+  }
+  return curl
+}
+
+window.copyPlaygroundSnippet = function (format, state) {
+  var snippet = window.buildPlaygroundSnippet(format, state)
+  if (navigator.clipboard && snippet) {
+    navigator.clipboard.writeText(snippet)
+  }
+  return snippet
+}
+
+window.buildPlaygroundSnippet = function (format, opts) {
+  var method = (opts.method || 'GET').toUpperCase()
+  var fullUrl = opts.fullUrl || ''
+  var headers = {}
+
+  if (Array.isArray(opts.headers)) {
+    opts.headers.forEach(function (h) {
+      if (h && h.enabled !== false && h.key && h.key.trim()) {
+        headers[h.key.trim()] = h.value !== undefined ? String(h.value) : ''
+      }
+    })
+  }
+
+  var auth = opts.auth
+  if (auth) {
+    if ((auth.type === 'bearer' || auth.type === 'oauth2' || auth.type === 'openIdConnect') && auth.token) {
+      headers['Authorization'] = (auth.bearerPrefix || 'Bearer') + ' ' + auth.token
+    } else if (auth.type === 'apiKey' && auth.apiKeyPlacement === 'query' && auth.apiKeyName && auth.apiKeyValue) {
+      var sep = fullUrl.indexOf('?') !== -1 ? '&' : '?'
+      fullUrl += sep + encodeURIComponent(auth.apiKeyName) + '=' + encodeURIComponent(auth.apiKeyValue)
+    } else if (auth.type === 'apiKey' && auth.apiKeyName && auth.apiKeyValue) {
+      headers[auth.apiKeyName] = auth.apiKeyValue
+    } else if (auth.type === 'basic' && (auth.username || auth.password)) {
+      headers['Authorization'] = 'Basic ' + btoa((auth.username || '') + ':' + (auth.password || ''))
+    }
+  }
+
+  var isPayloadMethod = ['POST', 'PUT', 'PATCH'].indexOf(method) !== -1
+  var body = isPayloadMethod && opts.body ? String(opts.body) : ''
+  if (body && !headers['Content-Type'] && !headers['content-type'] && opts.contentType) {
+    headers['Content-Type'] = opts.contentType
+  }
+
+  if (format === 'fetch') {
+    var fetchOpts = { method: method }
+    if (Object.keys(headers).length > 0) fetchOpts.headers = headers
+    if (body) fetchOpts.body = body
+    return 'const response = await fetch(' + JSON.stringify(fullUrl) + ', ' + JSON.stringify(fetchOpts, null, 2) + ');\nconst data = await response.text();\nconsole.log(response.status, data);'
+  }
+
+  if (format === 'axios') {
+    var axiosCfg = { method: method.toLowerCase(), url: fullUrl }
+    if (Object.keys(headers).length > 0) axiosCfg.headers = headers
+    if (body) {
+      try {
+        axiosCfg.data = JSON.parse(body)
+      } catch (e) {
+        axiosCfg.data = body
+      }
+    }
+    return "import axios from 'axios';\n\nconst { status, data } = await axios.request(" + JSON.stringify(axiosCfg, null, 2) + ');\nconsole.log(status, data);'
+  }
+
+  var curl = 'curl -X ' + method + " '" + fullUrl + "'"
+  Object.keys(headers).forEach(function (k) {
+    curl += " \\\n  -H '" + k + ': ' + String(headers[k]).replace(/'/g, "'\\''") + "'"
+  })
+  if (body) {
+    curl += " \\\n  --data-raw '" + body.replace(/'/g, "'\\''") + "'"
+  }
+  return curl
+}
+
+window.copyPlaygroundSnippet = function (format, opts) {
+  var text = window.buildPlaygroundSnippet(format, opts)
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text)
+  }
+  return text
+}
+
+
 

@@ -110,6 +110,117 @@ export function createPublicRoutes(keys: LoadedKeys): Hono {
     }, 201)
   })
 
+  // 18. POST /api/v1/inputs/form-urlencoded
+  router.post('/api/v1/inputs/form-urlencoded', async (c) => {
+    const rawClone = c.req.raw.clone()
+    let fields: Record<string, string | File | (string | File)[]> = {}
+    try {
+      fields = await c.req.parseBody()
+    } catch {
+      fields = {}
+    }
+
+    if (Object.keys(fields).length === 0) {
+      const rawText = await rawClone.text()
+      if (rawText.trim()) {
+        fields = Object.fromEntries(new URLSearchParams(rawText).entries())
+      }
+    }
+
+    return c.json({
+      parsedFormat: 'application/x-www-form-urlencoded',
+      fields,
+      fieldCount: Object.keys(fields).length,
+      receivedAt: new Date().toISOString()
+    })
+  })
+
+  // 19. POST /api/v1/inputs/xml
+  router.post('/api/v1/inputs/xml', async (c) => {
+    const rawXml = (await c.req.text()).trim()
+    if (!rawXml || !rawXml.startsWith('<')) {
+      return c.json({ error: 'INVALID_XML', message: 'Request body must be valid XML starting with <' }, 400)
+    }
+
+    const parsedElements: Record<string, string> = {}
+    const tagRegex = /<([a-zA-Z0-9_-]+)>([^<]+)<\/\1>/g
+    let match: RegExpExecArray | null = tagRegex.exec(rawXml)
+    while (match !== null) {
+      parsedElements[match[1]] = match[2].trim()
+      match = tagRegex.exec(rawXml)
+    }
+
+    return c.json({
+      parsedFormat: 'application/xml',
+      contentType: c.req.header('content-type') || 'application/xml',
+      rawLength: rawXml.length,
+      parsedElements,
+      rawPreview: rawXml.slice(0, 300)
+    })
+  })
+
+  // 20. POST /api/v1/inputs/multi-format
+  router.post('/api/v1/inputs/multi-format', async (c) => {
+    const ct = (c.req.header('content-type') || 'text/plain').toLowerCase()
+    let parsedData: unknown
+
+    if (ct.includes('application/json')) {
+      try {
+        parsedData = await c.req.json()
+      } catch {
+        parsedData = null
+      }
+    } else if (ct.includes('application/x-www-form-urlencoded') || ct.includes('multipart/form-data')) {
+      const rawBody = await c.req.parseBody()
+      const formatted: Record<string, unknown> = {}
+      for (const [k, v] of Object.entries(rawBody)) {
+        formatted[k] = typeof v === 'object' && v !== null && 'name' in v
+          ? { fileName: v.name, size: v.size, type: v.type }
+          : v
+      }
+      parsedData = formatted
+    } else if (ct.includes('xml')) {
+      const rawXml = await c.req.text()
+      const parsedElements: Record<string, string> = {}
+      const tagRegex = /<([a-zA-Z0-9_-]+)>([^<]+)<\/\1>/g
+      let match: RegExpExecArray | null = tagRegex.exec(rawXml)
+      while (match !== null) {
+        parsedElements[match[1]] = match[2].trim()
+        match = tagRegex.exec(rawXml)
+      }
+      parsedData = { rawLength: rawXml.length, parsedElements, rawPreview: rawXml.slice(0, 300) }
+    } else {
+      parsedData = await c.req.text()
+    }
+
+    return c.json({
+      detectedContentType: ct,
+      parsedData,
+      receivedAt: new Date().toISOString()
+    })
+  })
+
+  // 21. GET /api/v1/inputs/params/:itemId
+  router.get('/api/v1/inputs/params/:itemId', (c) => {
+    const itemId = c.req.param('itemId')
+    const filter = c.req.query('filter') || null
+    const limit = c.req.query('limit')
+    const includeArchived = c.req.query('includeArchived')
+
+    return c.json({
+      itemId,
+      queryParams: {
+        filter,
+        limit: Number(limit || 10),
+        includeArchived: includeArchived === 'true'
+      },
+      headers: {
+        xRequestId: c.req.header('X-Request-ID') || null,
+        xClientEnv: c.req.header('X-Client-Env') || null
+      }
+    })
+  })
+
   // Public JWKS Discovery: GET /.well-known/jwks.json
   router.get('/.well-known/jwks.json', (c) => {
     return c.json({

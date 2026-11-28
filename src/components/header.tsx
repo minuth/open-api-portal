@@ -1,5 +1,5 @@
 import { jsx } from 'hono/jsx'
-import { IconSun, IconMoon, IconList, IconUpload, IconLogo, IconLogOut, IconShield, IconLock, IconSettings, IconShare, IconGitHub } from './icons'
+import { IconSun, IconMoon, IconUpload, IconLogo, IconLogOut, IconShield, IconLock, IconSettings, IconShare, IconGitHub } from './icons'
 import { UserRecord } from '../db/schema'
 
 export interface HeaderProps {
@@ -105,10 +105,10 @@ export const Header = ({
           </button>
         )}
 
-        {!isSharedView && (
-          <a href="/specs" class="btn btn-secondary btn-sm">
-            <IconList width={14} height={14} />
-            <span>Specs Catalog</span>
+        {!isSharedView && user && (
+          <a href="/tests" class="btn btn-secondary btn-sm" title="API Test Suites &amp; MCP Profiles">
+            <IconShield width={14} height={14} />
+            <span>Test Suites</span>
           </a>
         )}
 

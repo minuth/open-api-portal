@@ -851,6 +851,9 @@ export const RequestPanel = ({ spec, endpoint }: RequestPanelProps) => {
   const baseAlpineState = {
     activeTab: initialTab,
     baseUrl: defaultBaseUrl,
+    defaultBaseUrl,
+    specServers: availableServers.map((s) => ({ url: s.url, description: s.description || '' })),
+    customServers: [] as Array<{ url: string; description?: string }>,
     pathParams: Object.fromEntries(pathParams.map((p) => [p.name, String(p.example || '1')])),
     queryParams: defaultQueryParams,
     headers: defaultHeaders,
@@ -923,7 +926,13 @@ export const RequestPanel = ({ spec, endpoint }: RequestPanelProps) => {
         ...${JSON.stringify(baseAlpineState)},
 
         init() {
+          this.syncSpecServer(false);
           this.checkGlobalAuth();
+          window.addEventListener('spec-server-updated', (e) => {
+            if (!e.detail || !e.detail.specId || e.detail.specId === this.specId) {
+              this.syncSpecServer(true, e.detail && e.detail.selectedUrl);
+            }
+          });
           window.addEventListener('spec-auth-updated', () => {
             this.checkGlobalAuth();
           });
@@ -934,6 +943,67 @@ export const RequestPanel = ({ spec, endpoint }: RequestPanelProps) => {
               }
             }
           });
+        },
+
+        get presetServers() {
+          const seen = new Set();
+          const list = [];
+          for (const s of [...(this.specServers || []), ...(this.customServers || [])]) {
+            if (s && s.url && !seen.has(s.url)) {
+              seen.add(s.url);
+              list.push(s);
+            }
+          }
+          return list;
+        },
+
+        get fullRequestUrl() {
+          const base = (this.baseUrl || '').trim().replace(/\\/+$/, '');
+          let path = '${endpoint.path}';
+          if (this.pathParams && typeof this.pathParams === 'object') {
+            for (const [pName, pVal] of Object.entries(this.pathParams)) {
+              const valStr = pVal !== undefined && pVal !== null ? String(pVal).trim() : '';
+              if (valStr !== '') {
+                path = path.replace(new RegExp('\\\\{' + pName + '\\\\}', 'g'), encodeURIComponent(valStr));
+              }
+            }
+          }
+          const cleanPath = path.startsWith('/') ? path : '/' + path;
+          const qp = new URLSearchParams();
+          if (Array.isArray(this.queryParams)) {
+            for (const q of this.queryParams) {
+              if (q.enabled !== false && q.key && q.key.trim()) {
+                qp.append(q.key.trim(), q.value !== undefined ? String(q.value) : '');
+              }
+            }
+          }
+          const qs = qp.toString();
+          return base + cleanPath + (qs ? '?' + qs : '');
+        },
+
+        syncSpecServer(forceApply, explicitUrl) {
+          if (!this.specId) return;
+          try {
+            const raw = localStorage.getItem('portal_servers_' + this.specId);
+            const parsed = raw ? JSON.parse(raw) : [];
+            this.customServers = Array.isArray(parsed) ? parsed : [];
+          } catch {
+            this.customServers = window.getSpecCustomServers ? window.getSpecCustomServers(this.specId) : [];
+          }
+          let saved = explicitUrl || '';
+          if (!saved) {
+            try {
+              saved = localStorage.getItem('portal_selected_server_' + this.specId) || '';
+            } catch {}
+          }
+          if (!saved && window.getSpecSelectedServer) {
+            saved = window.getSpecSelectedServer(this.specId);
+          }
+          if (saved) {
+            this.baseUrl = saved;
+          } else if (forceApply) {
+            this.baseUrl = this.defaultBaseUrl;
+          }
         },
 
         checkGlobalAuth() {
@@ -1414,7 +1484,37 @@ export const RequestPanel = ({ spec, endpoint }: RequestPanelProps) => {
         <JoseSecurityBar joseSecurity={joseConfig} />
       )}
 
-      <div class="request-panel">
+      <div
+        class="request-panel"
+        x-data="{ openHistory: false }"
+        {...{
+          'x-on:reload-history-request.window': `
+            const d = $event.detail || {};
+            if (d.endpointId && d.endpointId !== '${endpoint.id}') return;
+            if (d.baseUrl) baseUrl = d.baseUrl;
+            if (d.pathParams && typeof d.pathParams === 'object') {
+              Object.keys(d.pathParams).forEach(k => { pathParams[k] = d.pathParams[k]; });
+            }
+            if (d.queryParams && typeof d.queryParams === 'object') {
+              const qpEntries = Object.entries(d.queryParams);
+              if (qpEntries.length > 0) {
+                queryParams = qpEntries.map(([k, v]) => ({ key: k, value: String(v), enabled: true }));
+              }
+            }
+            if (d.headers && typeof d.headers === 'object') {
+              const hEntries = Object.entries(d.headers).filter(([, v]) => v !== '[REDACTED]');
+              if (hEntries.length > 0) {
+                headers = hEntries.map(([k, v]) => ({ key: k, value: String(v), enabled: true }));
+              }
+            }
+            if (typeof d.body === 'string') {
+              body = d.body;
+              bodyMode = 'raw';
+            }
+            openHistory = false;
+          `
+        }}
+      >
 
         {/* 1. Panel Header */}
         <div class="request-panel-header">
@@ -1423,6 +1523,52 @@ export const RequestPanel = ({ spec, endpoint }: RequestPanelProps) => {
           <span class="playground-title">API Playground</span>
         </div>
         <div class="header-actions">
+          <button
+            type="button"
+            class="btn btn-secondary btn-xs"
+            x-on:click="openHistory = !openHistory"
+            hx-get={`/api/history?specId=${encodeURIComponent(spec.id)}&endpointId=${encodeURIComponent(endpoint.id)}`}
+            hx-target="#playground-history-body"
+            hx-swap="innerHTML"
+            hx-trigger="click, history-refresh from:body"
+            title="View recent execution history for this endpoint"
+          >
+            <span>History</span>
+          </button>
+          <div class="snippet-dropdown" x-data="{ openSnippetMenu: false, snippetCopied: '' }" {...{ 'x-on:click.outside': 'openSnippetMenu = false' }}>
+            <button
+              type="button"
+              class="btn btn-secondary btn-xs"
+              x-on:click="openSnippetMenu = !openSnippetMenu"
+              title="Copy request as cURL, fetch, or axios snippet"
+            >
+              <span x-show="!snippetCopied">Copy Snippet</span>
+              <span x-show="snippetCopied" x-cloak class="text-success" x-text="'Copied ' + snippetCopied"></span>
+            </button>
+            <div class="snippet-menu" x-show="openSnippetMenu" x-cloak>
+              <button
+                type="button"
+                class="snippet-menu-item"
+                x-on:click={`if (bodyMode === 'form') { syncBodyFromFields(); } window.copyPlaygroundSnippet('curl', { method: '${endpoint.method}', fullUrl: fullRequestUrl, headers: headers, auth: getEffectiveAuth(), body: body, contentType: selectedContentType }); snippetCopied = 'cURL'; openSnippetMenu = false; setTimeout(() => snippetCopied = '', 1500);`}
+              >
+                Copy as cURL
+              </button>
+              <button
+                type="button"
+                class="snippet-menu-item"
+                x-on:click={`if (bodyMode === 'form') { syncBodyFromFields(); } window.copyPlaygroundSnippet('fetch', { method: '${endpoint.method}', fullUrl: fullRequestUrl, headers: headers, auth: getEffectiveAuth(), body: body, contentType: selectedContentType }); snippetCopied = 'fetch'; openSnippetMenu = false; setTimeout(() => snippetCopied = '', 1500);`}
+              >
+                Copy as fetch
+              </button>
+              <button
+                type="button"
+                class="snippet-menu-item"
+                x-on:click={`if (bodyMode === 'form') { syncBodyFromFields(); } window.copyPlaygroundSnippet('axios', { method: '${endpoint.method}', fullUrl: fullRequestUrl, headers: headers, auth: getEffectiveAuth(), body: body, contentType: selectedContentType }); snippetCopied = 'axios'; openSnippetMenu = false; setTimeout(() => snippetCopied = '', 1500);`}
+              >
+                Copy as axios
+              </button>
+            </div>
+          </div>
           <button
             type="button"
             class="badge-mode-toggle"
@@ -1439,6 +1585,13 @@ export const RequestPanel = ({ spec, endpoint }: RequestPanelProps) => {
         </div>
       </div>
 
+      {/* Collapsible Execution History Drawer */}
+      <div class="playground-history-drawer" x-show="openHistory" x-cloak>
+        <div id="playground-history-body" class="playground-history-body">
+          <div class="history-empty">Loading execution history…</div>
+        </div>
+      </div>
+
       {/* 2. Interactive Form */}
       <form
         hx-post="/api/proxy"
@@ -1446,6 +1599,7 @@ export const RequestPanel = ({ spec, endpoint }: RequestPanelProps) => {
         hx-swap="innerHTML"
         hx-indicator="#send-request-btn"
         hx-disabled-elt="#send-request-btn"
+        {...{ 'hx-on::after-request': "window.dispatchEvent(new CustomEvent('history-refresh'))" }}
         x-on:submit="
           if (getEffectiveMode() === 'browser') {
             $event.preventDefault();
@@ -1474,6 +1628,8 @@ export const RequestPanel = ({ spec, endpoint }: RequestPanelProps) => {
           if (bodyMode === 'form') { syncBodyFromFields(); }
         "
       >
+        <input type="hidden" name="specId" value={spec.id} />
+        <input type="hidden" name="endpointId" value={endpoint.id} />
         <input type="hidden" name="pathTemplate" value={endpoint.path} />
         <input type="hidden" name="method" value={endpoint.method} />
         <input type="hidden" name="baseUrl" x-bind:value="baseUrl" />
@@ -1502,26 +1658,17 @@ export const RequestPanel = ({ spec, endpoint }: RequestPanelProps) => {
           </>
         )}
 
-        {/* Dedicated Target Server Strip */}
+        {/* Dedicated Request URL Strip */}
         <div class="request-server-bar">
-          <label class="form-label">Target Server</label>
+          <label class="form-label">Request URL</label>
           <div class="url-bar">
-            {availableServers.length > 0 ? (
-              <select class="select" x-model="baseUrl">
-                {availableServers.map((srv) => (
-                  <option value={srv.url}>
-                    {srv.url}{srv.description ? ` — ${srv.description}` : ''}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                type="text"
-                class="input"
-                x-model="baseUrl"
-                placeholder="http://localhost:3000"
-              />
-            )}
+            <input
+              type="text"
+              class="input font-mono url-bar-full-url"
+              readonly
+              x-bind:value="fullRequestUrl"
+              aria-label="Full Request URL"
+            />
             <button
               id="send-request-btn"
               type="submit"

@@ -3,6 +3,7 @@ import { ProxyResponseResult, ActualRequestData } from '../types/openapi'
 import { JoseTransformMeta, JoseResponseMeta } from '../types/jose'
 import { IconLock, IconCheck } from './icons'
 import { MethodBadge } from './method-badge'
+import { buildCurlSnippet, buildFetchSnippet, buildAxiosSnippet } from '../utils/snippet-generator'
 
 export interface ResponsePanelProps {
   result?: ProxyResponseResult
@@ -224,6 +225,20 @@ export const ResponsePanel = ({
             >
               cURL
             </button>
+            <button
+              type="button"
+              x-on:click="reqTab = 'fetch'"
+              x-bind:class="reqTab === 'fetch' ? 'tab-button active' : 'tab-button'"
+            >
+              fetch
+            </button>
+            <button
+              type="button"
+              x-on:click="reqTab = 'axios'"
+              x-bind:class="reqTab === 'axios' ? 'tab-button active' : 'tab-button'"
+            >
+              axios
+            </button>
           </div>
         )}
 
@@ -244,6 +259,8 @@ export const ResponsePanel = ({
               else if (reqTab === 'body') content = document.getElementById('request-body-content')?.innerText || '';
               else if (reqTab === 'headers') content = document.getElementById('request-headers-content')?.innerText || '';
               else if (reqTab === 'curl') content = document.getElementById('request-curl-content')?.innerText || '';
+              else if (reqTab === 'fetch') content = document.getElementById('request-fetch-content')?.innerText || '';
+              else if (reqTab === 'axios') content = document.getElementById('request-axios-content')?.innerText || '';
             }
             if (content) {
               navigator.clipboard.writeText(content);
@@ -507,7 +524,17 @@ export const ResponsePanel = ({
 
             {/* cURL Command */}
             <div x-show="reqTab === 'curl'">
-              <pre id="request-curl-content" class="code-pre">{request.curlCommand}</pre>
+              <pre id="request-curl-content" class="code-pre">{request.curlCommand || buildCurlSnippet(request)}</pre>
+            </div>
+
+            {/* Fetch Snippet */}
+            <div x-show="reqTab === 'fetch'">
+              <pre id="request-fetch-content" class="code-pre">{buildFetchSnippet(request)}</pre>
+            </div>
+
+            {/* Axios Snippet */}
+            <div x-show="reqTab === 'axios'">
+              <pre id="request-axios-content" class="code-pre">{buildAxiosSnippet(request)}</pre>
             </div>
           </div>
         )}

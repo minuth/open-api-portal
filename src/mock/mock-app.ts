@@ -12,6 +12,7 @@ import { createEcommerceRoutes } from './routes/ecommerce-routes'
 import { createAiPlatformRoutes } from './routes/ai-platform-routes'
 import { createIotRoutes } from './routes/iot-routes'
 import { createWebhookRoutes } from './routes/webhook-routes'
+import { createSimpleDemoRoutes } from './routes/simple-demo-routes'
 import { JoseValidationError } from './jose-validator'
 
 /**
@@ -99,6 +100,7 @@ export function createMockApp(keys: LoadedKeys): Hono {
   app.route('/', createAiPlatformRoutes())
   app.route('/', createIotRoutes())
   app.route('/', createWebhookRoutes())
+  app.route('/', createSimpleDemoRoutes())
 
   return app
 }

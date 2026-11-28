@@ -1,8 +1,22 @@
 import process from 'node:process'
 import { encryptAesGcm, decryptAesGcm } from '../utils/crypto-utils'
 
-function getAppSecret(): string {
-  return process.env.ENCRYPTION_SECRET || 'open-api-portal-secret-key-2026-secure-32byte!'
+const DEV_FALLBACK_SECRET = 'open-api-portal-secret-key-2026-secure-32byte!'
+
+export function getAppSecret(): string {
+  const configured = (process.env.ENCRYPTION_SECRET || '').trim()
+  if (configured) {
+    if (process.env.NODE_ENV === 'production' && configured.length < 32) {
+      throw new Error('ENCRYPTION_SECRET must be at least 32 characters in production.')
+    }
+    return configured
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('ENCRYPTION_SECRET environment variable is required in production.')
+  }
+
+  return DEV_FALLBACK_SECRET
 }
 
 /**

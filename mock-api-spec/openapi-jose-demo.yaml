@@ -1407,4 +1407,295 @@ paths:
                     type: string
                     example: '2026-10-17T14:13:58.609Z'
 
+  # =========================================================================
+  # 18. Standard Auth Token Issuance (Form URL-Encoded & JSON)
+  # =========================================================================
+  /api/v1/auth/token:
+    post:
+      tags:
+        - Authentication
+      summary: Issue Signed Bearer JWT Token
+      description: |
+        Issues a signed RS256 JWT access token for standard Bearer authentication testing.
+        Supports both `application/x-www-form-urlencoded` and `application/json`.
+      operationId: issueAuthToken
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+                - grant_type
+                - client_id
+              properties:
+                grant_type:
+                  type: string
+                  default: client_credentials
+                  example: client_credentials
+                client_id:
+                  type: string
+                  default: alex.morgan
+                  example: alex.morgan
+                scope:
+                  type: string
+                  default: payments:create payments:read statements:read
+                  example: payments:create payments:read statements:read
+          application/json:
+            schema:
+              type: object
+              required:
+                - grant_type
+                - client_id
+              properties:
+                grant_type:
+                  type: string
+                  default: client_credentials
+                  example: client_credentials
+                client_id:
+                  type: string
+                  default: alex.morgan
+                  example: alex.morgan
+                scope:
+                  type: string
+                  default: payments:create payments:read statements:read
+                  example: payments:create payments:read statements:read
+      responses:
+        '200':
+          description: Access token issued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token:
+                    type: string
+                  token_type:
+                    type: string
+                    example: Bearer
+                  expires_in:
+                    type: integer
+                    example: 3600
+
+  # =========================================================================
+  # 19. Standard Auth Identity Check (Bearer or X-API-KEY)
+  # =========================================================================
+  /api/v1/auth/me:
+    get:
+      tags:
+        - Authentication
+      summary: Verify Bearer Token or API Key Identity
+      description: |
+        Validates credentials via `Authorization: Bearer <token>` or `X-API-KEY: <key>`.
+        Returns `401 Unauthorized` when missing.
+      operationId: getCurrentAuthIdentity
+      security:
+        - BearerAuth: []
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Authenticated identity details
+        '401':
+          description: Missing authentication credentials
+
+  # =========================================================================
+  # 20. UI Input Parsing: application/x-www-form-urlencoded
+  # =========================================================================
+  /api/v1/inputs/form-urlencoded:
+    post:
+      tags:
+        - UI Input Parsing
+      summary: Parse URL-Encoded Form Input
+      description: |
+        Demonstrates `application/x-www-form-urlencoded` Form Key-Value builder and Raw editor modes.
+      operationId: parseFormUrlEncodedInput
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+                - customerName
+                - plan
+              properties:
+                customerName:
+                  type: string
+                  default: Alex Morgan
+                  example: Alex Morgan
+                plan:
+                  type: string
+                  enum: [starter, pro, enterprise]
+                  default: pro
+                  example: pro
+                notifyByEmail:
+                  type: boolean
+                  default: true
+                  example: true
+      responses:
+        '200':
+          description: Parsed URL-encoded form fields
+
+  # =========================================================================
+  # 21. UI Input Parsing: application/xml
+  # =========================================================================
+  /api/v1/inputs/xml:
+    post:
+      tags:
+        - UI Input Parsing
+      summary: Parse & Format XML Payload
+      description: |
+        Demonstrates `application/xml` Raw editor and Format XML toolbar button.
+      operationId: parseXmlInput
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/xml:
+            example: |
+              <paymentRequest>
+                <accountId>acc_eur_88192301</accountId>
+                <amount>250.00</amount>
+                <currency>EUR</currency>
+              </paymentRequest>
+            schema:
+              type: string
+      responses:
+        '200':
+          description: Parsed XML tag values
+        '400':
+          description: Invalid XML body
+
+  # =========================================================================
+  # 22. UI Input Parsing: Multi-Content-Type Switcher (4 Formats)
+  # =========================================================================
+  /api/v1/inputs/multi-format:
+    post:
+      tags:
+        - UI Input Parsing
+      summary: Multi-Format Body Switcher (JSON / Form / XML / Text)
+      description: |
+        Declares 4 content types to exercise the Content-Type dropdown and Form/Raw mode switcher in the UI.
+      operationId: parseMultiFormatInput
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - event
+              properties:
+                event:
+                  type: string
+                  example: order.created
+                amount:
+                  type: number
+                  example: 99.5
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+                - event
+              properties:
+                event:
+                  type: string
+                  default: order.created
+                source:
+                  type: string
+                  default: web-playground
+          application/xml:
+            example: '<payload><event>order.created</event><amount>99.5</amount></payload>'
+            schema:
+              type: string
+          text/plain:
+            example: 'Plain text webhook event notification payload'
+            schema:
+              type: string
+      responses:
+        '200':
+          description: Echoes detected Content-Type and parsed body
+
+  # =========================================================================
+  # 23. UI Input Parsing: Path + Query + Required/Optional Headers
+  # =========================================================================
+  /api/v1/inputs/params/{itemId}:
+    get:
+      tags:
+        - UI Input Parsing
+      summary: Path, Query & Header Parameters Inspector
+      description: |
+        Tests path template substitution (`{itemId}`), query parameters, and HTTP request headers together.
+      operationId: inspectRequestParams
+      security: []
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          description: Unique item identifier for path substitution
+          schema:
+            type: string
+            default: item_42
+            example: item_42
+        - name: filter
+          in: query
+          required: false
+          description: Filter keyword
+          schema:
+            type: string
+            default: active
+            example: active
+        - name: limit
+          in: query
+          required: false
+          description: Maximum items to inspect
+          schema:
+            type: integer
+            default: 10
+            example: 10
+        - name: includeArchived
+          in: query
+          required: false
+          description: Include archived items
+          schema:
+            type: boolean
+            default: false
+            example: false
+        - name: X-Request-ID
+          in: header
+          required: true
+          description: Correlation ID header
+          schema:
+            type: string
+            default: req-demo-001
+            example: req-demo-001
+        - name: X-Client-Env
+          in: header
+          required: false
+          description: Optional client environment tag
+          schema:
+            type: string
+            enum: [local, staging, production]
+            default: local
+      responses:
+        '200':
+          description: Echoed path, query, and header inputs
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT Bearer token issued by /api/v1/auth/token (or any non-empty Bearer token)
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-KEY
+      description: API Key passed in X-API-KEY header
+
+
 

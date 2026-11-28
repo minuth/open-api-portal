@@ -56,15 +56,147 @@ export const SpecSidebar = ({
 
   // Initial active ID for Alpine (server-rendered)
   const initialActiveId = activeEndpointId || ''
+  const specServers = (spec?.servers && spec.servers.length > 0)
+    ? spec.servers.map((s) => ({ url: s.url, description: s.description || '' }))
+    : [{ url: 'http://localhost:3000', description: 'Default' }]
 
   return (
     <aside
       class="sidebar"
+      data-spec-id={activeSpecId || ''}
+      data-spec-servers={JSON.stringify(specServers)}
       x-data={`{
         search: '',
         activeId: '${initialActiveId}',
+        specId: '',
+        specServers: [],
+        customServers: [],
+        selectedServer: '',
+        addingServer: false,
+        newServerName: '',
+        newServerUrl: '',
+        serverError: '',
+        get allServers() {
+          const seen = new Set();
+          const list = [];
+          for (const s of [...this.specServers, ...this.customServers]) {
+            if (s && s.url && !seen.has(s.url)) {
+              seen.add(s.url);
+              list.push(s);
+            }
+          }
+          return list;
+        },
+        get isSelectedCustom() {
+          return this.customServers.some((s) => s.url === this.selectedServer) &&
+            !this.specServers.some((s) => s.url === this.selectedServer);
+        },
+        loadServers() {
+          this.specId = this.$el.dataset.specId || '${activeSpecId || ''}';
+          try {
+            this.specServers = JSON.parse(this.$el.dataset.specServers || '[]');
+          } catch {
+            this.specServers = [];
+          }
+          try {
+            const rawServers = this.specId ? localStorage.getItem('portal_servers_' + this.specId) : null;
+            const parsed = rawServers ? JSON.parse(rawServers) : [];
+            this.customServers = Array.isArray(parsed) ? parsed : [];
+          } catch {
+            this.customServers = [];
+          }
+          let saved = '';
+          try {
+            saved = this.specId ? (localStorage.getItem('portal_selected_server_' + this.specId) || '') : '';
+          } catch {}
+          const match = saved && this.allServers.some((s) => s.url === saved);
+          this.selectedServer = match ? saved : (this.allServers[0]?.url || 'http://localhost:3000');
+          this.$nextTick(() => {
+            if (this.$refs.serverSelect) {
+              this.$refs.serverSelect.value = this.selectedServer;
+            }
+          });
+        },
+        persistCustomServers() {
+          if (!this.specId) return;
+          try {
+            localStorage.setItem('portal_servers_' + this.specId, JSON.stringify(this.customServers || []));
+          } catch {}
+          if (window.saveSpecCustomServers) {
+            window.saveSpecCustomServers(this.specId, this.customServers);
+          }
+        },
+        onServerChange() {
+          if (this.specId) {
+            try {
+              localStorage.setItem('portal_selected_server_' + this.specId, this.selectedServer || '');
+            } catch {}
+          }
+          if (window.setSpecSelectedServer) {
+            window.setSpecSelectedServer(this.specId, this.selectedServer);
+          }
+          window.dispatchEvent(new CustomEvent('spec-server-updated', {
+            detail: {
+              specId: this.specId,
+              selectedUrl: this.selectedServer,
+              customServers: this.customServers
+            }
+          }));
+        },
+        toggleAddServer() {
+          this.addingServer = !this.addingServer;
+          this.serverError = '';
+          if (this.addingServer) {
+            this.newServerName = '';
+            this.newServerUrl = '';
+            this.$nextTick(() => {
+              if (this.$refs.newServerInput) this.$refs.newServerInput.focus();
+            });
+          }
+        },
+        addCustomServer() {
+          let raw = (this.newServerUrl || '').trim();
+          const name = (this.newServerName || '').trim();
+          if (!raw) {
+            this.serverError = 'Enter a server URL.';
+            return;
+          }
+          if (!/^https?:\\/\\//i.test(raw)) {
+            raw = (/^(localhost|127\\.0\\.0\\.1|\\[::1\\])(:|\\/|$)/i.test(raw) ? 'http://' : 'https://') + raw;
+          }
+          raw = raw.replace(/\\/+$/, '');
+          try {
+            new URL(raw);
+          } catch {
+            this.serverError = 'Invalid URL format.';
+            return;
+          }
+          if (!this.allServers.some((s) => s.url === raw)) {
+            this.customServers = [...this.customServers, { url: raw, description: name || 'Custom' }];
+            this.persistCustomServers();
+          }
+          this.selectedServer = raw;
+          this.newServerName = '';
+          this.newServerUrl = '';
+          this.serverError = '';
+          this.addingServer = false;
+          this.$nextTick(() => {
+            if (this.$refs.serverSelect) {
+              this.$refs.serverSelect.value = this.selectedServer;
+            }
+          });
+          this.onServerChange();
+        },
+        removeCustomServer() {
+          if (!this.isSelectedCustom) return;
+          this.customServers = this.customServers.filter((s) => s.url !== this.selectedServer);
+          this.persistCustomServers();
+          this.selectedServer = this.allServers[0]?.url || 'http://localhost:3000';
+          this.onServerChange();
+        },
         init() {
           this.search = '';
+          this.loadServers();
           const searchInput = this.$el.querySelector('#sidebar-endpoint-search');
           if (searchInput) {
             searchInput.value = '';
@@ -133,6 +265,81 @@ export const SpecSidebar = ({
           <div class="sidebar-empty-label">No specifications loaded</div>
         )}
       </div>
+
+      {/* Default Server Selector */}
+      {activeSpecId && (
+        <div class="sidebar-catalog sidebar-server-section">
+          <div class="sidebar-label-row">
+            <label class="sidebar-label">Server</label>
+            <div class="sidebar-server-actions">
+              <button
+                type="button"
+                class="sidebar-action-link sidebar-action-danger"
+                x-show="isSelectedCustom"
+                x-on:click="removeCustomServer()"
+                title="Remove selected custom server"
+                x-cloak
+              >
+                Remove
+              </button>
+              <button
+                type="button"
+                class="sidebar-action-link"
+                x-on:click="toggleAddServer()"
+                x-text="addingServer ? 'Cancel' : '+ Add'"
+              >
+                + Add
+              </button>
+            </div>
+          </div>
+
+          <select
+            class="select"
+            x-ref="serverSelect"
+            x-model="selectedServer"
+            x-on:change="selectedServer = $event.target.value; onServerChange()"
+            aria-label="Default Server for Specification"
+          >
+            <template x-for="srv in allServers" x-bind:key="srv.url">
+              <option
+                x-bind:value="srv.url"
+                x-text="srv.description ? (srv.url + ' — ' + srv.description) : srv.url"
+                x-bind:selected="srv.url === selectedServer"
+              ></option>
+            </template>
+          </select>
+
+          <div class="sidebar-add-server-box" x-show="addingServer" x-cloak>
+            <input
+              type="text"
+              class="input input-sm"
+              x-model="newServerName"
+              placeholder="Name (optional, e.g. Staging)"
+              x-on:keydown="if ($event.key === 'Enter') { $event.preventDefault(); addCustomServer() } else if ($event.key === 'Escape') { addingServer = false }"
+              aria-label="New server name"
+            />
+            <div class="sidebar-add-server-row">
+              <input
+                type="text"
+                class="input input-sm font-mono"
+                x-model="newServerUrl"
+                x-ref="newServerInput"
+                placeholder="https://api.example.com"
+                x-on:keydown="if ($event.key === 'Enter') { $event.preventDefault(); addCustomServer() } else if ($event.key === 'Escape') { addingServer = false }"
+                aria-label="New server URL"
+              />
+              <button
+                type="button"
+                class="btn btn-primary btn-xs"
+                x-on:click="addCustomServer()"
+              >
+                <span>Save</span>
+              </button>
+            </div>
+            <div class="sidebar-server-error" x-show="serverError" x-text="serverError" x-cloak></div>
+          </div>
+        </div>
+      )}
 
       {/* Search */}
       <div class="sidebar-search-box">
